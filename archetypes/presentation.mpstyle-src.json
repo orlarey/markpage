@@ -3,7 +3,7 @@
   "meta": {
     "name": "Présentation",
     "author": "markpage",
-    "version": "0.45.0",
+    "version": "0.55.4",
     "date": ""
   },
   "state": {
@@ -11,7 +11,7 @@
     "meta": {
       "name": "Présentation",
       "author": "markpage",
-      "version": "0.45.0",
+      "version": "0.55.4",
       "date": ""
     },
     "hue1": 265,
@@ -167,17 +167,17 @@
     "chapterBreak": "none",
     "notesPos": "foot",
     "geo": {
-      "textTop": 18.56222222222222,
-      "textBottom": 37.12444444444444,
-      "textInner": 49.5,
-      "textOuter": 49.5,
-      "runInner": 24.75,
-      "runOuter": 24.75,
-      "headerTop": 9.28111111111111,
-      "footerBottom": 18.56222222222222,
+      "textTop": 13.125,
+      "textBottom": 26.25,
+      "textInner": 35,
+      "textOuter": 35,
+      "runInner": 17.5,
+      "runOuter": 17.5,
+      "headerTop": 6.5625,
+      "footerBottom": 13.125,
       "noteGap": 3,
-      "noteWidth": 30,
-      "titleY": 43.06435555555555
+      "noteWidth": 20.333333333333332,
+      "titleY": 30.45
     },
     "pgLayers": {
       "diag": true,

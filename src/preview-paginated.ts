@@ -10,6 +10,7 @@
  *******************************************************************************/
 
 import type { PageGeometry, PdfSettings, Style } from './settings';
+import { SLIDES_16_9_MM } from './settings';
 import { blockBoxCss, capsCss, filetCss, headingNumberCss, inlineCss } from './style-emit';
 import {
   quoteFontFamily,
@@ -1445,9 +1446,13 @@ export function pagedCss(s: PdfSettings): string {
     /* Two-column (or N-column) container from a ::: columns block with ---
        separators (see the admonition renderer). Equal-width columns via
        grid; minmax(0,1fr) lets listings / long words wrap instead of
-       overflowing their column. Works the same in slides and A4. The
-       break-inside:avoid that keeps the block on one page lives unscoped
-       below — paged.js can't parse :where() in break-rule selectors. */
+       overflowing their column. Works the same in slides and A4. On a
+       slide, the break-inside:avoid that keeps the block on one slide lives
+       unscoped in slidesBreakCss() — break-rule selectors stay bare.
+       A column starts and ends flush. A ::: style wrapper (its <style> rule
+       first, then its body) is transparent: its body's first and last blocks
+       are the column's, else their margins collapse through the wrapper and
+       the engine truncates them, at a page top, for the first column only. */
     ${SCOPE} .columns-block {
       display: grid;
       grid-template-columns: repeat(var(--columns-count, 2), minmax(0, 1fr));
@@ -1455,8 +1460,11 @@ export function pagedCss(s: PdfSettings): string {
       align-items: start;
       margin: 0.6em 0;
     }
-    ${SCOPE} .columns-block > .column > :first-child { margin-top: 0; }
-    ${SCOPE} .columns-block > .column > :last-child { margin-bottom: 0; }
+    ${SCOPE} .columns-block > .column > :first-child,
+    ${SCOPE} .columns-block > .column > .mp-style:first-child > :first-child,
+    ${SCOPE} .columns-block > .column > .mp-style:first-child > style:first-child + * { margin-top: 0; }
+    ${SCOPE} .columns-block > .column > :last-child,
+    ${SCOPE} .columns-block > .column > .mp-style:last-child > :last-child { margin-bottom: 0; }
 
     /* Augmented table of contents (::: toc+). Renders as a clean TOC —
        titles only (intentions are draft-only, dropped at render), indented
@@ -1529,12 +1537,17 @@ export function pagedCss(s: PdfSettings): string {
  *   its own slide. The first h2 in the doc still gets a forced break
  *   too — that pushes it to page 2, leaving the title/metadata block
  *   alone on page 1 (a Beamer-style title slide).
- * How: Bare `h2 { break-before: page }`, unscoped: break-* is inert
- *   outside a paginated context.
+ *   A `::: columns` block is kept on one slide: in a paged document it
+ *   may break across pages (paginationCss), but a slide is the unit of
+ *   reading, and a grid cut across two slides scatters its columns.
+ * How: Bare `h2 { break-before: page }` and `.columns-block { break-inside:
+ *   avoid }`, unscoped: break-* is inert outside a paginated context. Emitted
+ *   after paginationCss(), so the columns rule wins over its `auto`.
  */
 function slidesBreakCss(s: PdfSettings): string {
   if (s.pageSize !== 'SLIDES_16_9') return '';
-  return `h2 { break-before: page; }`;
+  return `h2 { break-before: page; }
+    .columns-block { break-inside: avoid; }`;
 }
 
 /**
@@ -1852,7 +1865,7 @@ export function pageSizeMm(s: PdfSettings): { w: number; h: number } {
       // Anchoring the width to A4 keeps the typography from looking tiny:
       // a body font tuned for an A4 portrait page (the common case) fills
       // a slide of the same width comfortably without retuning.
-      return { w: 210, h: 118.125 };
+      return { ...SLIDES_16_9_MM };
   }
 }
 

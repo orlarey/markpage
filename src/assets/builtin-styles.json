@@ -1954,32 +1954,32 @@
       "pageSize": "SLIDES_16_9",
       "pageGeometry": {
         "text": {
-          "top": 18.56222222222222,
-          "bottom": 37.12444444444444,
-          "inner": 49.5,
-          "outer": 49.5,
-          "width": 198,
-          "height": 111.37333333333333
+          "top": 13.125,
+          "bottom": 26.25,
+          "inner": 35,
+          "outer": 35,
+          "width": 140,
+          "height": 78.75
         },
         "running": {
-          "inner": 24.75,
-          "outer": 24.75
+          "inner": 17.5,
+          "outer": 17.5
         },
         "header": {
-          "top": 9.28111111111111
+          "top": 6.5625
         },
         "footer": {
-          "bottom": 18.56222222222222
+          "bottom": 13.125
         },
         "sidenote": {
           "gap": 3,
-          "width": 30
+          "width": 20.333333333333332
         }
       },
       "duplex": false,
       "chapterBreak": "none",
       "chapter": {
-        "drop": 24.5
+        "drop": 17.3
       },
       "notes": {
         "position": "foot"
@@ -2136,7 +2136,7 @@
     },
     "meta": {
       "author": "markpage",
-      "version": "0.45.0"
+      "version": "0.55.4"
     }
   }
 ]

@@ -570,7 +570,52 @@ export function applyFundamentalStyle(
     // style editor always emits it) keeps the base's instead of none.
     else if (k !== 'pageGeometry') delete out[k];
   }
+  if (out.pageSize === 'SLIDES_16_9') {
+    out.pageGeometry = clampSlidesGeometry(out.pageGeometry as PageGeometry);
+  }
   return out as unknown as PdfSettings;
+}
+
+/** The slide page, 16:9 at A4 width: 210 × (210 × 9/16) mm. */
+export const SLIDES_16_9_MM = { w: 210, h: 118.125 } as const;
+
+/** The widest margins a slide keeps: top / bottom, then left / right (mm). */
+export const SLIDES_MAX_MARGIN_MM = { vertical: 10, horizontal: 15 } as const;
+
+/**
+ * Purpose: Fit a style's geometry to the slide page. A slide has little room, so
+ *   its margins are clamped (top / bottom ≤ 10 mm, left / right ≤ 15 mm), and its
+ *   text block is re-derived from the slide page, whatever page the style's
+ *   geometry was computed for: a geometry baked for a larger page would otherwise
+ *   overflow the slide and spill each slide onto several pages.
+ * How: clamp the four text margins; keep the running anchors and the header /
+ *   footer distances inside them (so no band appears that the style didn't have,
+ *   and no gutter is left between anchors and text); recompute width and height
+ *   from the slide size.
+ */
+export function clampSlidesGeometry(g: PageGeometry): PageGeometry {
+  const { vertical: V, horizontal: H } = SLIDES_MAX_MARGIN_MM;
+  const top = Math.min(g.text.top, V);
+  const bottom = Math.min(g.text.bottom, V);
+  const inner = Math.min(g.text.inner, H);
+  const outer = Math.min(g.text.outer, H);
+  return {
+    ...g,
+    text: {
+      top,
+      bottom,
+      inner,
+      outer,
+      width: SLIDES_16_9_MM.w - inner - outer,
+      height: SLIDES_16_9_MM.h - top - bottom,
+    },
+    running: {
+      inner: Math.min(g.running.inner, inner),
+      outer: Math.min(g.running.outer, outer),
+    },
+    header: { top: Math.min(g.header.top, top) },
+    footer: { bottom: Math.min(g.footer.bottom, bottom) },
+  };
 }
 
 /**

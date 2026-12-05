@@ -734,9 +734,10 @@ a slide.
 :::
 ```
 
-The block stays on a single page (it does not fragment), so keep it short
-enough to fit — automatic on a slide, a constraint to respect in a long
-paged document. At LaTeX export the columns degrade to stacked content.
+On a slide the block is kept whole: keep it short enough to fit the slide.
+In a paged document a block taller than the space left on the page breaks
+across pages, which a grid of columns survives poorly: keep it short there
+too. At LaTeX export the columns degrade to stacked content.
 
 ---
 
