@@ -35,6 +35,8 @@ graph LR
 ::: note
 Une note </script> qui ne ferme rien.
 :::
+
+Du code avec des dollars : \`$a$\`, \`x $'y\`, \`$&\`.
 `;
 
 const dir = await mkdtemp(join(tmpdir(), 'markpage-smoke-'));
@@ -47,6 +49,9 @@ assert.ok(/<svg[\s>]/.test(html), 'no SVG: formula / diagram not rendered');
 // Vivliostyle bakes a style attribute onto every element it lays out.
 assert.ok(/<code[^>]*>pow\(2, 3\)<\/code>/.test(html), 'tsv cell not rendered as Markdown');
 assert.ok(html.includes('qui ne ferme rien'), 'text after </script> lost');
+// "$`", "$'", "$&" in the document are text, not replacement patterns: the
+// viewer used to receive a broken document and never render.
+assert.match(html, /<code[^>]*>\$a\$<\/code>/, 'inline code holding $…$ not rendered as written');
 // The contents link to their section inside the saved page — not to the local
 // server the render ran on, gone by the time the page is read.
 assert.ok(!/href="https?:\/\/(127\.0\.0\.1|localhost)/.test(html), 'a link points at the render server');

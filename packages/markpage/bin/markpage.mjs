@@ -110,10 +110,14 @@ async function serve(template, md, docDir) {
       // JSON with "<" escaped: no "</script>" in the document closes the tag.
       const payload = JSON.stringify({ md, paginated, baseUri: `${base}/doc/` }).replaceAll('<', '\\u003c');
       res.writeHead(200, { 'content-type': TYPES['.html'] });
+      // A replacement FUNCTION: a replacement string would read "$`", "$'",
+      // "$&" in the document as patterns — `$a$` in inline code put the
+      // template's head into the JSON, the viewer never booted, and the
+      // command waited out its timeout.
       res.end(
         template.replace(
           '<script type="application/json" id="markpage-source">{}</script>',
-          `<script type="application/json" id="markpage-source">${payload}</script>`,
+          () => `<script type="application/json" id="markpage-source">${payload}</script>`,
         ),
       );
       return;
@@ -185,9 +189,25 @@ export async function withViewer(md, { docDir, chrome, timeout = 180 }, fn) {
       const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: scale });
       const page = await ctx.newPage();
       const errors = [];
-      page.on('pageerror', (e) => errors.push(String(e)));
+      // An error thrown before the viewer signals the render — while it
+      // boots — means it never will: fail at once with it, rather than wait
+      // out the timeout and report only that.
+      let failBoot = () => {};
+      const booted = new Promise((_, reject) => {
+        failBoot = reject;
+      });
+      // The error may come during page.goto, before the race below listens.
+      booted.catch(() => {});
+      page.on('pageerror', (e) => {
+        errors.push(String(e));
+        failBoot(new Error(`the viewer failed before rendering: ${String(e).split('\n')[0]}`));
+      });
       await page.goto(`${srv.base}/viewer/?mode=${paginated ? 'pages' : 'continuous'}`);
-      await page.waitForFunction(() => document.documentElement.dataset.mpRendered, null, { timeout: timeout * 1000 });
+      await Promise.race([
+        page.waitForFunction(() => document.documentElement.dataset.mpRendered, null, { timeout: timeout * 1000 }),
+        booted,
+      ]);
+      failBoot = () => {}; // rendered: later errors are reported with the render
       const state = await page.evaluate(() => document.documentElement.dataset.mpRendered);
       if (state === 'error') throw new Error(`render failed${errors.length ? `: ${errors[0]}` : ''}`);
       return { page, errors, close: () => ctx.close() };
