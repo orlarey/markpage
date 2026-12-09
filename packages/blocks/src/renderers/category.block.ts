@@ -13,10 +13,13 @@
 import { parse as parseCategory, typecheck as typecheckCategory } from './category.js';
 import { emitMermaid as emitCategoryMermaid } from './category-mermaid.js';
 import { emitSvg as emitCategorySvg } from './category-svg.js';
-import { escapeHtml } from '../util/escape.js';
+import { escapeHtml, fenceArgs } from '../util/escape.js';
 
-/** Render a `category` fence body to an SVG (or Mermaid fallback / error). */
-export function renderCategory(body: string): string {
+/**
+ * Render a `category` fence body to an SVG (or Mermaid fallback / error).
+ * `info` is the fence's info string: `scale=1.4` enlarges the figure.
+ */
+export function renderCategory(body: string, info = ''): string {
   const { ast, errors: parseErrors } = parseCategory(body);
   const tcErrors = parseErrors.length === 0 ? typecheckCategory(ast) : [];
   const all = [...parseErrors, ...tcErrors];
@@ -36,7 +39,9 @@ export function renderCategory(body: string): string {
     );
   }
   // Native SVG first; null ⇒ no acceptable grid layout ⇒ Mermaid fallback.
-  const svg = emitCategorySvg(ast);
+  const scaleArg = fenceArgs(info).find((a) => /^scale=/.test(a));
+  const scale = scaleArg ? Number.parseFloat(scaleArg.slice('scale='.length)) : 1;
+  const svg = emitCategorySvg(ast, { scale: Number.isFinite(scale) && scale > 0 ? scale : 1 });
   if (svg !== null) {
     return `<div class="category-wrap block-rigid">${svg}</div>\n`;
   }

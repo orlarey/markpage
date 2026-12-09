@@ -70,12 +70,35 @@ export interface CdParseResult {
   errors: CdError[];
 }
 
-// Unicode-aware identifier matcher — `letter` and `digit` follow Unicode
-// categories L and N (per CD-SPEC §3.1). Greek (`π`, `Γ`), subscripts
-// (`π₁`, `x₂`), blackboard bold (`ℕ`), digits all participate naturally.
-// One optional level of balanced `(…)` lets `F(X)`, `Hom(A, B)` parse
-// without admitting unbalanced runs like `F(X(`.
-const NAME_RE = String.raw`[\p{L}][\p{L}\p{N}_]*`;
+// Unicode-aware identifier matcher — a letter (Unicode category L), then
+// letters, digits (N), combining marks (M) — the tilde of `f̃`, the bar of
+// `x̄` —, `_` and primes (`f′`, `f″`, `f'`), per CD-SPEC §3.1. Greek (`π`,
+// `Γ`), subscripts (`π₁`, `x₂`), modifier letters (`πˢ`), blackboard bold
+// (`ℕ`) all participate naturally. One optional level of balanced `(…)`
+// lets `F(X)`, `Hom(A, B)` parse without admitting unbalanced runs like
+// `F(X(`.
+const NAME_RE = String.raw`[\p{L}][\p{L}\p{M}\p{N}_′″‴']*`;
+/** A character that may follow the first letter of a name. */
+const NAME_CHAR_RE = /[\p{L}\p{M}\p{N}_′″‴']/u;
+/** Characters with a meaning in the syntax: never the fault of a name. */
+const SYNTAX_CHARS = new Set([':', '-', '>', '(', ')', ',', '=', '.', '#']);
+
+/**
+ * The first character of `text` that can belong neither to a name nor to the
+ * syntax — `*` in `π* : A -> B` —, described for an error message; '' when
+ * there is none (the fault is then in the arrangement, not in a character).
+ */
+function strayCharacter(text: string): string {
+  for (const ch of text) {
+    if (/\s/u.test(ch) || SYNTAX_CHARS.has(ch) || NAME_CHAR_RE.test(ch)) continue;
+    const hex = ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
+    return (
+      `character "${ch}" (U+${hex}) is not allowed in a name — a name is a letter ` +
+      `followed by letters, digits, combining marks, "_" or primes`
+    );
+  }
+  return '';
+}
 const IDENT_RE = new RegExp(
   String.raw`^${NAME_RE}(?:\(\s*${NAME_RE}(?:\s*,\s*${NAME_RE})*\s*\))?$`,
   'u',
@@ -131,7 +154,9 @@ export function parse(source: string): CdParseResult {
     parseLine(stripped, lineNum, ast, errors);
   }
 
-  if (ast.morphisms.length === 0 && ast.induced.length === 0) {
+  // Only when every line parsed: after a faulty declaration, an "empty
+  // diagram" is a consequence of the first error, not a second one.
+  if (errors.length === 0 && ast.morphisms.length === 0 && ast.induced.length === 0) {
     errors.push({
       line: 0,
       message: 'empty diagram — declare at least one morphism (`f : A -> B`)',
@@ -213,7 +238,8 @@ function parseObjects(rest: string, line: number, ast: CdAst, errors: CdError[])
   const names = rest.split(',').map((s) => s.trim()).filter((s) => s !== '');
   for (const n of names) {
     if (!IDENT_RE.test(n)) {
-      errors.push({ line, message: `invalid object identifier: "${n}"` });
+      const stray = strayCharacter(n);
+      errors.push({ line, message: `invalid object identifier: "${n}"${stray !== '' ? ` — ${stray}` : ''}` });
       continue;
     }
     if (RESERVED.has(n)) {
@@ -248,9 +274,12 @@ const MORPHISM_HEAD_RE = new RegExp(
 function parseMorphismLine(text: string, line: number, ast: CdAst, errors: CdError[]): void {
   const m = MORPHISM_HEAD_RE.exec(text);
   if (!m) {
+    const stray = strayCharacter(text);
     errors.push({
       line,
-      message: `morphism syntax: expected "name : Dom -> Cod [(mono|epi|iso)] [= path | by (args)]", got "${text}"`,
+      message: stray !== ''
+        ? `${stray}: "${text}"`
+        : `morphism syntax: expected "name : Dom -> Cod [(mono|epi|iso)] [= path | by (args)]", got "${text}"`,
     });
     return;
   }
@@ -327,7 +356,8 @@ function parsePath(text: string, line: number, errors: CdError[]): string[] | nu
   const parts = text.split('.').map((p) => p.trim());
   for (const p of parts) {
     if (!IDENT_RE.test(p)) {
-      errors.push({ line, message: `invalid morphism name in path: "${p}"` });
+      const stray = strayCharacter(p);
+      errors.push({ line, message: `invalid morphism name in path: "${p}"${stray !== '' ? ` — ${stray}` : ''}` });
       return null;
     }
   }

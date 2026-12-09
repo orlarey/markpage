@@ -105,7 +105,7 @@ equation        ::= path "=" path
 path            ::= ident ("." ident)*
 
 ident           ::= name ("(" arglist-id ")")?  # `F(X)`, `G(h)` : un niveau de parenthèses équilibrées
-name            ::= letter (letter | digit | "_")*
+name            ::= letter (letter | digit | mark | "_" | prime)*   # prime : ′ ″ ‴ '
 arglist-id      ::= ident ("," ident)*
 comment         ::= "#" { any-char-but-newline }
 ```
@@ -117,7 +117,7 @@ comment         ::= "#" { any-char-but-newline }
 - **Commentaires** : tout ce qui suit `#` jusqu'à la fin de ligne est ignoré. Lignes vides ignorées aussi.
 - **Identifiants** : les parenthèses sont admises pour autoriser `F(X)`, `G(h)`, `Hom(A, B)` — l'application d'un foncteur fait partie du nom de l'objet ou du morphisme.
 - **Sensibilité à la casse** : `A` et `a` sont distincts.
-- **Unicode** : `letter` et `digit` suivent les **catégories Unicode L (letter, toutes sous-catégories) et N (number, toutes sous-catégories)** — *pas* limités à l'ASCII. Greek (`π`, `α`, `Γ`), indices/exposants Unicode (`₁`, `²`), blackboard bold (`ℕ`, `ℝ`) participent naturellement. Cohérent avec ce que produit la couche ligatures de l'éditeur (§7.B.6) — `\pi_1` devient `π₁`, un identifiant unique valide.
+- **Unicode** : `letter`, `digit` et `mark` suivent les **catégories Unicode L (letter, toutes sous-catégories), N (number) et M (marques combinantes : le tilde de `f̃`, la barre de `x̄`)** — *pas* limités à l'ASCII ; `prime` est l'un de `′ ″ ‴` ou l'apostrophe ASCII. Un symbole (`*`, `⊕`, `+`) n'entre pas dans un nom : le message d'erreur cite le caractère fautif. Greek (`π`, `α`, `Γ`), indices/exposants Unicode (`₁`, `²`), blackboard bold (`ℕ`, `ℝ`) participent naturellement. Cohérent avec ce que produit la couche ligatures de l'éditeur (§7.B.6) — `\pi_1` devient `π₁`, un identifiant unique valide.
 - **Mots-clés réservés** : `direction`, `objects`, `by`, `epi`, `mono`, `iso`, et les valeurs de direction `TB`, `BT`, `LR`, `RL`. Ne peuvent pas servir de nom d'objet ni de morphisme.
 
 ### 3.3 Disambiguation par tokens
@@ -184,7 +184,7 @@ i : A -> B (mono)
 p : B -> A (epi)
 ```
 
-Un morphisme **identité** n'est pas un modificateur : `id_A : A -> A` est simplement un morphisme dont domaine et codomaine coïncident.
+Un morphisme **identité** n'est pas un modificateur : `id_A : A -> A` est simplement un morphisme dont domaine et codomaine coïncident. Un tel endomorphisme est dessiné comme une **boucle** sur son objet, tournée vers l'extérieur de la figure (§7.A) ; un second endomorphisme du même objet prend un autre côté.
 
 ### 4.3 Équations — le quotient
 

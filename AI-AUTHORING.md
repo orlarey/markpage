@@ -342,9 +342,29 @@ type-checking rules in `docs/CATEGORY-SPEC.md`.
 
 **Identifiers are Unicode-aware** — write subscripts as Unicode
 glyphs (`p₁`, `p₂`, `f̃`, `π₁`) rather than LaTeX (`p_1`, `p_2`).
-The same applies to Greek, blackboard-bold, and primes. The
-typography heuristic of `inference` blocks does **not** run here,
-so what you type is what gets rendered.
+The same applies to Greek, blackboard-bold, and primes. A name is
+a letter followed by letters, digits, combining marks (`f̃`, `x̄`),
+`_` and primes (`f′`, `f″`, `f'`); superscript letters count as
+letters (`πˢ`, `𝕍ᴺ`). Symbols such as `*`, `⊕` or `+` are not
+allowed in a name: the error message names the offending
+character. The typography heuristic of `inference` blocks does
+**not** run here, so what you type is what gets rendered.
+
+**Endomorphisms and parallel arrows.** An arrow from an object to
+itself (`s : A -> A`) is drawn as a loop on that object, outside
+the figure. Several arrows between the same two objects — same
+direction or opposite (`ι : S -> V`, `φ : V -> S`) — are drawn
+side by side, each with its own label.
+
+**Size.** The objects are set at the size of the body text, the
+labels slightly smaller. `scale=` in the info string enlarges or
+reduces a figure (between 0.5 and 3):
+
+````
+```category "Naturality" scale=1.4
+…
+```
+````
 
 ---
 

@@ -486,7 +486,7 @@ marked.use({
       // existing mermaid pipeline. Parse / typecheck errors render in
       // their own red error block, like math-error / mermaid-error.
       if (lang === 'category' || lang.startsWith('category ')) {
-        const block = renderCategory(token.text);
+        const block = renderCategory(token.text, lang);
         return injectSource(
           withCaption('figure', info.caption, block, info.label),
           raw,

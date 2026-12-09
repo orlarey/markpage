@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { renderCategory } from '@orlarey/blocks';
+
+/** The error messages of a block, or [] when it rendered. */
+function errors(body: string): string[] {
+  const html = renderCategory(body);
+  if (!html.includes('category-error')) return [];
+  const unescape = (t: string) =>
+    t.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  return [...html.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => unescape(m[1]!));
+}
+
+/** The edges and labels of a rendered block. */
+function svg(body: string, info = ''): { html: string; lines: string[]; loops: string[]; labels: string[] } {
+  const html = renderCategory(body, info);
+  return {
+    html,
+    lines: [...html.matchAll(/<line [^>]*>/g)].map((m) => m[0]),
+    loops: [...html.matchAll(/<path d="[^"]*"[^>]*cd-edge-loop[^>]*>/g)].map((m) => m[0]),
+    labels: [...html.matchAll(/class="cd-edge-label"[^>]*>([^<]*)</g)].map((m) => m[1]!),
+  };
+}
+
+describe('category: identifiers', () => {
+  it('takes combining marks and primes, as the guide promises', () => {
+    expect(errors('f̃ : A -> B\nf′ : B -> C\ng\' : A -> C\nx̄ : C -> D\ng\' = f′ . f̃')).toEqual([]);
+    expect(svg('f̃ : A -> B').labels).toEqual(['f̃']);
+  });
+
+  it('names the character a name cannot hold', () => {
+    const [msg, ...rest] = errors('π* : A -> B');
+    expect(msg).toMatch(/character "\*" \(U\+002A\) is not allowed in a name/);
+    // …and nothing else: an empty diagram is a consequence, not a fault.
+    expect(rest).toEqual([]);
+  });
+
+  it('names it in an objects list and in a path too', () => {
+    expect(errors('objects: A, B⊕\nf : A -> B')[0]).toMatch(/"B⊕".*character "⊕" \(U\+2295\)/);
+    expect(errors('f : A -> B\ng : B -> C\nh : A -> C\nh = g . f§')[0]).toMatch(/character "§"/);
+  });
+
+  it('still reports an empty diagram when nothing else is wrong', () => {
+    expect(errors('direction: LR')).toEqual(['empty diagram — declare at least one morphism (`f : A -> B`)']);
+  });
+});
+
+describe('category: endomorphisms', () => {
+  it('draws an endomorphism as a loop on its object, with its label', () => {
+    const d = svg('s : A -> A\nf : A -> B');
+    expect(d.loops).toHaveLength(1);
+    expect(d.lines).toHaveLength(1);
+    expect(d.labels.sort()).toEqual(['f', 's']);
+  });
+
+  it('turns a second loop of the same object to another side', () => {
+    const d = svg('s : A -> A\nt : A -> A\nf : A -> B');
+    expect(d.loops).toHaveLength(2);
+    expect(d.loops[0]).not.toEqual(d.loops[1]);
+  });
+
+  it('draws an object with nothing but a loop', () => {
+    expect(svg('s : A -> A').loops).toHaveLength(1);
+  });
+});
+
+describe('category: parallel arrows', () => {
+  const ends = (line: string) => line.match(/x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/)!.slice(1).map(Number);
+
+  it('keeps two arrows of the same direction apart', () => {
+    const [a, b] = svg('m : A -> B\ng : A -> B').lines.map(ends);
+    expect(a![1]).not.toEqual(b![1]);
+  });
+
+  it('keeps an arrow and its return apart — they were drawn on one line', () => {
+    const [a, b] = svg('ι : S -> V\nφ : V -> S').lines.map(ends);
+    // Horizontal layout: the two arrows must sit at different heights.
+    expect(Math.abs(a![1]! - b![1]!)).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('category: size', () => {
+  it('is sized in em, so its text is the size of the body text', () => {
+    expect(svg('f : A -> B').html).toMatch(/<svg[^>]* width="[\d.]+em" height="[\d.]+em"/);
+  });
+
+  it('honours scale= in the info string', () => {
+    const w = (h: string) => Number.parseFloat(h.match(/<svg[^>]* width="([\d.]+)em"/)![1]!);
+    const base = w(svg('f : A -> B').html);
+    expect(w(svg('f : A -> B', 'category "T" scale=1.5').html)).toBeCloseTo(base * 1.5, 1);
+    // Out of bounds: clamped.
+    expect(w(svg('f : A -> B', 'category scale=40').html)).toBeCloseTo(base * 3, 1);
+  });
+});

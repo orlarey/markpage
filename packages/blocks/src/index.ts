@@ -26,7 +26,7 @@ registerBlock('chart', (body, info) => {
   return renderChart(body, ci.type, ci.options);
 });
 registerBlock('bda', (body, info) => renderBda(body, info));
-registerBlock('category', (body) => renderCategory(body));
+registerBlock('category', (body, info) => renderCategory(body, info));
 registerBlock('adt', (body) => renderAdtBlock(body));
 registerBlock('diff', (body) => renderDiffBlock(body));
 registerBlock('tree', (body, info) =>

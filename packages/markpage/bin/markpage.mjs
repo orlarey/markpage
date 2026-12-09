@@ -241,11 +241,20 @@ export async function checkDocument(md, { docDir, chrome, timeout = 180, scales 
       // Authoring defects, read off the render: a fence that failed (every
       // renderer leaves a `*-error` box rather than throwing) and a TOC entry
       // matching no heading.
-      const blocks = await c.page.evaluate(() =>
-        [...document.querySelectorAll('#preview-pane [class*="-error"]')]
+      const blocks = await c.page.evaluate(() => {
+        const flat = (e) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+        return [...document.querySelectorAll('#preview-pane [class*="-error"]')]
           .filter((e) => !e.parentElement?.closest('[class*="-error"]')) // the outer box only
-          .map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)),
-      );
+          .map((e) => {
+            // A box with a list of messages (category, bda): its title, then
+            // each message, separated — not their text run together, nor the
+            // block's source the box repeats below them.
+            const items = [...e.querySelectorAll('li')].map(flat).filter(Boolean);
+            if (items.length === 0) return flat(e).slice(0, 300);
+            const title = flat(e.querySelector('[class$="-error-msg"]'));
+            return `${title ? `${title} — ` : ''}${items.join(' ; ')}`.slice(0, 600);
+          });
+      });
       await c.close();
       const p = await open({ paginated: true, scale });
       const pag = await paginatedFacts(p.page);

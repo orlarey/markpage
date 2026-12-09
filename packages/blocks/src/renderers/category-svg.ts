@@ -30,6 +30,9 @@ const FONT_PX = 14;
 const CHAR_PX = 8; // approximation of x-height-ish text width per char
 const LABEL_OFFSET = 6; // perpendicular distance from arrow to its label
 const NODE_HALF_HEIGHT = 8; // half cap-height — used for edge endpoint trim
+// Bounds of the `scale=` fence option.
+const MIN_SCALE = 0.5;
+const MAX_SCALE = 3;
 
 interface Position {
   x: number;
@@ -401,9 +404,11 @@ function segmentPassesThrough(p: Position, a: Position, b: Position): boolean {
  *   exposed via classes (`.cd-obj`, `.cd-edge`, `.cd-edge-induced`,
  *   `.cd-edge-label`).
  */
-export function emitSvg(ast: CdAst): string | null {
+export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | null {
   const { skeletal, shortcut, induced } = classifyEdges(ast);
-  const layout = layoutOnGrid(ast, skeletal);
+  // An endomorphism (s : A -> A) has no place to take on the grid: it is
+  // drawn as a loop on its object, after the layout.
+  const layout = layoutOnGrid(ast, skeletal.filter((m) => m.dom !== m.cod));
   if (layout === null) return null;
 
   // Normalise to (0,0) origin.
@@ -445,6 +450,9 @@ export function emitSvg(ast: CdAst): string | null {
   // the two arrows don't overlap visually.
   const parallelOffsets = computeParallelOffsets(skeletal);
 
+  // Loops already drawn on each object: a second endomorphism of the same
+  // object turns its loop to another side.
+  const loopsOn = new Map<string, number>();
   const renderEdgeAndTrack = (
     a: Position,
     b: Position,
@@ -454,6 +462,14 @@ export function emitSvg(ast: CdAst): string | null {
     codName: string,
     perpShift = 0,
   ): void => {
+    if (domName === codName) {
+      const k = loopsOn.get(domName) ?? 0;
+      loopsOn.set(domName, k + 1);
+      const loop = drawLoop(toPx(a), label, kind, domName, centroidPx, k);
+      bodyParts.push(loop.svg);
+      bbox = expandBbox(bbox, loop.bbox);
+      return;
+    }
     const result = drawEdge(
       toPx(a),
       toPx(b),
@@ -515,9 +531,15 @@ export function emitSvg(ast: CdAst): string | null {
   const vbW = Math.ceil(bbox.maxX - bbox.minX) + 2 * SAFETY;
   const vbH = Math.ceil(bbox.maxY - bbox.minY) + 2 * SAFETY;
 
+  // Sized in em of the surrounding text, not in px: FONT_PX drawing units
+  // are one em, so the objects are set at the size of the body text and the
+  // labels at LABEL_EM of it, whatever the style's body size. `scale`
+  // enlarges (or reduces) the whole figure.
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, opts.scale ?? 1));
+  const em = (units: number): string => `${Number(((units / FONT_PX) * scale).toFixed(3))}em`;
   const header =
     `<svg xmlns="http://www.w3.org/2000/svg" class="category-svg" ` +
-    `width="${vbW}" height="${vbH}" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" ` +
+    `width="${em(vbW)}" height="${em(vbH)}" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" ` +
     `font-family="inherit" font-size="${FONT_PX}" role="img">`;
   const defs =
     `<defs><marker id="cd-arrow" viewBox="0 0 10 10" refX="9" refY="5" ` +
@@ -561,15 +583,21 @@ function labelOf(m: Morphism): string {
 }
 
 /**
- * Purpose: Detect parallel skeletal pairs and assign each a perpendicular
- *   offset so they don't render on top of each other.
- * How: Group morphisms by ordered (dom, cod). For groups with > 1 entry,
- *   alternate offsets: ±0.5 * LABEL_OFFSET, then ±1, etc.
+ * Purpose: Detect parallel skeletal arrows — same two objects, in either
+ *   direction — and give each a perpendicular offset so none is drawn on
+ *   top of another.
+ * How: Group morphisms by their UNORDERED pair of objects: `ι : S -> V` and
+ *   `φ : V -> S` were in two groups, each alone, both at offset 0 — one line
+ *   with a head at each end, the two arrows indistinguishable. Within a
+ *   group, offsets alternate ±0.5, ±1.5… spreads, measured on the side of
+ *   the group's canonical direction; an arrow drawn the other way has its
+ *   own perpendicular reversed, hence its offset negated.
  */
 function computeParallelOffsets(skeletal: Morphism[]): Map<Morphism, number> {
   const groups = new Map<string, Morphism[]>();
   for (const m of skeletal) {
-    const key = `${m.dom}${m.cod}`;
+    if (m.dom === m.cod) continue; // a loop, drawn apart
+    const key = [m.dom, m.cod].sort().join('\u0000');
     const list = groups.get(key) ?? [];
     list.push(m);
     groups.set(key, list);
@@ -580,14 +608,21 @@ function computeParallelOffsets(skeletal: Morphism[]): Map<Morphism, number> {
       out.set(list[0]!, 0);
       continue;
     }
-    // Alternate above / below: indices 0,1,2,3 → offsets 0.5, -0.5, 1.5, -1.5, …
-    // Multiplier picked so a pair lands ~12 px apart — enough that the
-    // two labels next to them don't visually merge (FONT_PX = 14).
-    const PAIR_SPREAD = 6;
-    list.forEach((m, idx) => {
-      const sign = idx % 2 === 0 ? 1 : -1;
-      const mag = Math.floor(idx / 2) + 0.5;
-      out.set(m, sign * mag * PAIR_SPREAD * 2);
+    // Spread evenly about the straight line: a pair lands ~12 px apart,
+    // its two labels outside. From three arrows on, an inner arrow's label
+    // sits between two lines: they are spaced to leave it room (a label's
+    // height and its gap on either side). Arrows of the canonical direction
+    // come first, then the others, so each direction keeps to one side.
+    const spacing = list.length > 2 ? FONT_PX + 2 * LABEL_OFFSET + 2 : 12;
+    const canonicalDom = [list[0]!.dom, list[0]!.cod].sort()[0];
+    const ordered = [
+      ...list.filter((m) => m.dom === canonicalDom),
+      ...list.filter((m) => m.dom !== canonicalDom),
+    ];
+    ordered.forEach((m, idx) => {
+      const offset = ((ordered.length - 1) / 2 - idx) * spacing;
+      const own = m.dom === canonicalDom ? 1 : -1;
+      out.set(m, own * offset);
     });
   }
   return out;
@@ -684,8 +719,78 @@ function drawEdge(
   return { svg: lineEl + labelEl, labelBbox };
 }
 
+/**
+ * Purpose: Draw an endomorphism (s : A -> A) as a loop on its object, with
+ *   its label beyond the loop.
+ * How: A cubic Bézier that leaves the object's glyph and comes back to it,
+ *   bulging in the direction `angle`: away from the figure's centroid, so
+ *   the loop sits outside the figure; the n-th loop of an object (n = 0, 1,
+ *   …) is turned by a quarter turn each time, alternately to either side.
+ *   An object alone in its figure gets its loop above it.
+ */
+function drawLoop(
+  c: { x: number; y: number },
+  label: string,
+  kind: 'skeletal' | 'shortcut' | 'induced',
+  objName: string,
+  centroidPx: { x: number; y: number },
+  nth: number,
+): { svg: string; bbox: BBox } {
+  const vx = c.x - centroidPx.x;
+  const vy = c.y - centroidPx.y;
+  const base = Math.hypot(vx, vy) < 1 ? -Math.PI / 2 : Math.atan2(vy, vx);
+  const turn = nth === 0 ? 0 : (nth % 2 === 1 ? 1 : -1) * Math.ceil(nth / 2) * (Math.PI / 2);
+  const angle = base + turn;
+  const hw = halfTextWidth(objName);
+  const hh = FONT_PX / 2;
+  // Distance from the object's centre to the edge of its glyph box, in
+  // direction t (an ellipse through the box's half-width and half-height).
+  const reach = (t: number): number => {
+    const cx = Math.cos(t) / (hw + 3);
+    const cy = Math.sin(t) / (hh + 3);
+    return 1 / Math.hypot(cx, cy);
+  };
+  const SPREAD = 0.5; // half the angle between the loop's two ends
+  const BULGE = 34; // how far the control points reach past the glyph
+  const at = (t: number, r: number) => ({ x: c.x + Math.cos(t) * r, y: c.y + Math.sin(t) * r });
+  const s0 = at(angle - SPREAD, reach(angle - SPREAD));
+  const e0 = at(angle + SPREAD, reach(angle + SPREAD));
+  const r = reach(angle) + BULGE;
+  const c1 = at(angle - SPREAD * 1.6, r);
+  const c2 = at(angle + SPREAD * 1.6, r);
+  const dash = kind === 'induced' ? ' stroke-dasharray="4,3"' : '';
+  const path =
+    `<path d="M${round(s0.x)},${round(s0.y)} C${round(c1.x)},${round(c1.y)} ` +
+    `${round(c2.x)},${round(c2.y)} ${round(e0.x)},${round(e0.y)}" ` +
+    `class="cd-edge cd-edge-${kind} cd-edge-loop" fill="none" stroke="currentColor" ` +
+    `stroke-width="1"${dash} marker-end="url(#cd-arrow)"/>`;
+  // The label sits beyond the loop's apex — the curve at t = 1/2 —, its
+  // near edge LABEL_OFFSET away.
+  const lhw = halfTextWidth(label);
+  const lhh = FONT_PX / 2;
+  const mid = {
+    x: (s0.x + 3 * c1.x + 3 * c2.x + e0.x) / 8,
+    y: (s0.y + 3 * c1.y + 3 * c2.y + e0.y) / 8,
+  };
+  const ux = Math.cos(angle);
+  const uy = Math.sin(angle);
+  const toEdge = Math.abs(ux) * lhw + Math.abs(uy) * lhh;
+  const lx = mid.x + ux * (LABEL_OFFSET + toEdge);
+  const ly = mid.y + uy * (LABEL_OFFSET + toEdge);
+  const text =
+    `<text x="${round(lx)}" y="${round(ly)}" text-anchor="middle" dominant-baseline="middle" ` +
+    `class="cd-edge-label" fill="currentColor">${escapeXml(label)}</text>`;
+  const xs = [s0.x, e0.x, c1.x, c2.x, lx - lhw, lx + lhw];
+  const ys = [s0.y, e0.y, c1.y, c2.y, ly - lhh, ly + lhh];
+  return {
+    svg: path + text,
+    bbox: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
+  };
+}
+
+/** Half the drawn width of a name: combining marks take no room of their own. */
 function halfTextWidth(s: string): number {
-  return (s.length * CHAR_PX) / 2;
+  return ([...s.replace(/\p{M}/gu, '')].length * CHAR_PX) / 2;
 }
 
 function round(n: number): number {

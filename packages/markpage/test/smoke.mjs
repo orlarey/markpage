@@ -90,6 +90,15 @@ assert.deepEqual(bad.toc, ['Une autre'], 'the contents entry with no heading is 
 assert.deepEqual(bad.tocEmpty, []);
 const [empty] = await checkDocument(faulty('**Une section** — écrite en paragraphe.'), { docDir: dir, scales: [1] });
 assert.equal(empty.tocEmpty.length, 1, 'the contents block with no entry is not reported');
+// A box with a list of messages reads as its title, then each message,
+// separated — and a faulty declaration does not also report an empty diagram.
+const [cat] = await checkDocument(['---', 'title: Fautif', '---', '', '```category', 'π* : A -> B', '```', ''].join('\n'), {
+  docDir: dir,
+  scales: [1],
+});
+assert.equal(cat.blocks.length, 1);
+assert.match(cat.blocks[0], /^Erreur category — ligne 1: character "\*" \(U\+002A\)/, 'category error not split');
+assert.ok(!/empty diagram/.test(cat.blocks[0]), 'a cascading "empty diagram" is reported');
 console.log('smoke check: ok — a failed fence, a dangling and an empty contents block are reported');
 
 // pdf: the same pages, one sheet each.
