@@ -67,10 +67,17 @@ interface Layout {
  */
 export function classifyEdges(ast: CdAst): Classification {
   const inducedNames = new Set(ast.induced.map((i) => i.name));
+  // An endomorphism in a path does not move it: `g . id` goes where `g`
+  // goes. Counted as a step, it made `g . id = g` read as "g is a shortcut
+  // for a composition", and g was drawn as a straight shortcut — on top of
+  // any other arrow between the same two objects.
+  const endos = new Set(
+    [...ast.morphisms, ...ast.induced].filter((m) => m.dom === m.cod).map((m) => m.name),
+  );
   const shortcutNames = new Set<string>();
   const isShortcutCandidate = (single: string, composition: string[]): boolean =>
     single !== '' &&
-    composition.length > 1 &&
+    composition.filter((n) => !endos.has(n)).length > 1 &&
     !composition.some((n) => inducedNames.has(n));
   for (const eq of ast.equations) {
     if (eq.lhs.length === 1 && isShortcutCandidate(eq.lhs[0] ?? '', eq.rhs)) {
@@ -448,7 +455,9 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
   // Group skeletal morphisms by (dom, cod) pair to detect parallel
   // pairs (equalizer-style). Each pair gets a perpendicular offset so
   // the two arrows don't overlap visually.
-  const parallelOffsets = computeParallelOffsets(skeletal);
+  // Every straight arrow counts — a shortcut or an induced arrow between
+  // the same two objects as a skeletal one must not be drawn on top of it.
+  const parallelOffsets = computeParallelOffsets([...skeletal, ...shortcut, ...induced]);
 
   // Loops already drawn on each object: a second endomorphism of the same
   // object turns its loop to another side.
@@ -496,13 +505,13 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
     const a = positions.get(m.dom);
     const b = positions.get(m.cod);
     if (!a || !b) continue;
-    renderEdgeAndTrack(a, b, labelOf(m), 'shortcut', m.dom, m.cod);
+    renderEdgeAndTrack(a, b, labelOf(m), 'shortcut', m.dom, m.cod, parallelOffsets.get(m) ?? 0);
   }
   for (const i of induced) {
     const a = positions.get(i.dom);
     const b = positions.get(i.cod);
     if (!a || !b) continue;
-    renderEdgeAndTrack(a, b, i.name, 'induced', i.dom, i.cod);
+    renderEdgeAndTrack(a, b, i.name, 'induced', i.dom, i.cod, parallelOffsets.get(i) ?? 0);
   }
 
   // Object labels — drawn last so they sit on top of any arrow head.
@@ -593,8 +602,10 @@ function labelOf(m: Morphism): string {
  *   the group's canonical direction; an arrow drawn the other way has its
  *   own perpendicular reversed, hence its offset negated.
  */
-function computeParallelOffsets(skeletal: Morphism[]): Map<Morphism, number> {
-  const groups = new Map<string, Morphism[]>();
+function computeParallelOffsets(
+  skeletal: (Morphism | Induced)[],
+): Map<Morphism | Induced, number> {
+  const groups = new Map<string, (Morphism | Induced)[]>();
   for (const m of skeletal) {
     if (m.dom === m.cod) continue; // a loop, drawn apart
     const key = [m.dom, m.cod].sort().join('\u0000');
@@ -602,7 +613,7 @@ function computeParallelOffsets(skeletal: Morphism[]): Map<Morphism, number> {
     list.push(m);
     groups.set(key, list);
   }
-  const out = new Map<Morphism, number>();
+  const out = new Map<Morphism | Induced, number>();
   for (const list of groups.values()) {
     if (list.length === 1) {
       out.set(list[0]!, 0);

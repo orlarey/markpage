@@ -78,6 +78,31 @@ describe('category: parallel arrows', () => {
   });
 });
 
+describe('category: an equation through an endomorphism', () => {
+  it('does not make a parallel arrow a shortcut drawn on top of the other', () => {
+    // Reported: g . id = g turned g into a "shortcut" (a composition of two
+    // steps), drawn straight over m — one line, two labels on top of each other.
+    const block = 'm  : A -> B (mono)\ne  : B -> C (epi)\ni  : C -> D (iso)\ng  : A -> B\nid : A -> A\n\ng . id = g';
+    const d = svg(block);
+    expect(d.loops).toHaveLength(1);
+    const ab = d.lines.filter((l) => !/cd-edge-shortcut/.test(l));
+    expect(ab.length).toBe(d.lines.length); // no shortcut at all
+    const ys = new Set(d.lines.map((l) => l.match(/y1="([-\d.]+)"/)![1]));
+    expect(ys.size).toBeGreaterThanOrEqual(2); // m and g at different heights
+  });
+
+  it('keeps a real shortcut apart from a parallel arrow too', () => {
+    // h = g . f is a shortcut A -> C; k is another A -> C arrow.
+    const d = svg('f : A -> B\ng : B -> C\nh : A -> C\nk : A -> C\nh = g . f');
+    const diag = d.lines.filter((l) => {
+      const [x1, y1, x2, y2] = l.match(/x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/)!.slice(1).map(Number);
+      return x1 !== x2 && y1 !== y2;
+    });
+    expect(diag).toHaveLength(2);
+    expect(diag[0]).not.toEqual(diag[1]);
+  });
+});
+
 describe('category: size', () => {
   it('is sized in em, so its text is the size of the body text', () => {
     expect(svg('f : A -> B').html).toMatch(/<svg[^>]* width="[\d.]+em" height="[\d.]+em"/);
