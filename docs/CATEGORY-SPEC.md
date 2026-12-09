@@ -98,13 +98,14 @@ morphism-decl   ::= ident ":" ident "->" ident modifier? label? equation-suffix?
 label           ::= "$" latex "$"                 # étiquette dessinée, composée par MathJax
 object-label    ::= "object" ident label         # l'étiquette d'un objet
 modifier        ::= "(" prop ("," prop)* ")"
-equation-suffix ::= "=" path
+equation-suffix ::= "=" path note?
 prop            ::= "epi" | "mono" | "iso"
 
 induced-decl    ::= ident ":" ident "->" ident label? "by" "(" arglist ")"
 arglist         ::= (ident ("," ident)*)?       # vide pour les universels absolus (terminal / initial)
 
-equation        ::= path "=" path
+equation        ::= path "=" path note?
+note            ::= "$" latex "$"                 # annotation de la cellule, typographique
 path            ::= ident ("." ident)*
 
 ident           ::= name ("(" arglist-id ")")?  # `F(X)`, `G(h)` : un niveau de parenthèses équilibrées
@@ -178,9 +179,9 @@ Un morphisme peut porter des annotations de propriété entre parenthèses :
 
 | Modificateur | Signification | Rendu suggéré |
 | --- | --- | --- |
-| `(mono)` | monomorphisme | label suffixé `↣` |
-| `(epi)` | épimorphisme | label suffixé `↠` |
-| `(iso)` | isomorphisme | label suffixé `≅` |
+| `(mono)` | monomorphisme | flèche à queue (↣) ; repli Mermaid : label suffixé `↣` |
+| `(epi)` | épimorphisme | flèche à double pointe (↠) ; repli Mermaid : label suffixé `↠` |
+| `(iso)` | isomorphisme | `≅` écrit à côté du label |
 
 ```category
 i : A -> B (mono)

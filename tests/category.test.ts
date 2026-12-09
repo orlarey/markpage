@@ -126,8 +126,11 @@ describe('category: LaTeX labels', () => {
   });
 
   it('keeps the modifier, after the name, before the label', () => {
-    const html = renderCategory('m : A -> B (mono) $\\iota$');
-    expect(html).toMatch(/data-math="\\iota\\;\\rightarrowtail"/);
+    // (mono) is drawn by the arrow (a tail); (iso) is written after the label.
+    const mono = renderCategory('m : A -> B (mono) $\\iota$');
+    expect(mono).toMatch(/data-math="\\iota"/);
+    expect(mono).toMatch(/marker-start="url\(#cd-tail\)"/);
+    expect(renderCategory('i : A -> B (iso) $\\varphi$')).toMatch(/data-math="\\varphi\\;\\cong"/);
   });
 
   it('labels an induced arrow too', () => {
@@ -162,5 +165,72 @@ describe('category: glyph widths', () => {
     // 𝒩 (script, ~1 em) is wider than A (~0.7 em): the arrow leaving 𝒩𝒩
     // starts further right than the one leaving AA.
     expect(x1(renderCategory('f : 𝒩𝒩 -> B'))).toBeGreaterThan(x1(renderCategory('f : AA -> B')) + 3);
+  });
+});
+
+describe('category: arrow shapes (S4)', () => {
+  const line = (html: string) => html.match(/<line [^>]*>/)![0];
+
+  it('draws a mono with a tail and an epi with a double head, not as label marks', () => {
+    const mono = renderCategory('m : A -> B (mono)');
+    expect(line(mono)).toMatch(/marker-start="url\(#cd-tail\)" marker-end="url\(#cd-arrow\)"/);
+    expect(mono).toMatch(/class="cd-edge-label"[^>]*>m</);
+    const epi = renderCategory('e : A -> B (epi)');
+    expect(line(epi)).not.toMatch(/marker-start/);
+    expect(line(epi)).toMatch(/marker-end="url\(#cd-arrow-epi\)"/);
+    expect(epi).toMatch(/class="cd-edge-label"[^>]*>e</);
+    expect(epi).not.toMatch(/[↣↠]/);
+  });
+
+  it('combines both, and writes ≅ next to the label of an iso', () => {
+    expect(line(renderCategory('k : A -> B (mono, epi)'))).toMatch(/marker-start="url\(#cd-tail\)" marker-end="url\(#cd-arrow-epi\)"/);
+    expect(renderCategory('i : A -> B (iso)')).toMatch(/class="cd-edge-label"[^>]*>i ≅</);
+  });
+
+  it('defines the markers it uses', () => {
+    const html = renderCategory('m : A -> B (mono)\ne : B -> C (epi)');
+    for (const id of ['cd-arrow', 'cd-arrow-epi', 'cd-tail']) expect(html).toContain(`<marker id="${id}"`);
+  });
+});
+
+describe('category: notes on equations (S3)', () => {
+  const note = (html: string) => {
+    const m = html.match(/<g class="cd-math cd-cell" data-math="([^"]*)" data-em="[\d.]+" data-x="([-\d.]+)" data-y="([-\d.]+)" data-dx="([-\d.]+)" data-dy="([-\d.]+)"/);
+    return m ? { tex: m[1], x: +m[2]!, y: +m[3]!, dx: +m[4]!, dy: +m[5]! } : null;
+  };
+  const objAt = (html: string, name: string) => {
+    const m = html.match(new RegExp(`<text x="([-\\d.]+)" y="([-\\d.]+)"[^>]*class="cd-obj"[^>]*>${name}<`));
+    return { x: +m![1]!, y: +m![2]! };
+  };
+
+  it('reads a $…$ after an equation as its note; the check is still that of =', () => {
+    expect(errors('f : A -> B\ng : B -> D\nh : A -> C\nk : C -> D\ng . f = k . h $\\equiv_{\\mathrm{AC}}$')).toEqual([]);
+    expect(errors('f : A -> B\ng : A -> C\nf = g $\\equiv$')[0]).toMatch(/equation endpoints differ/);
+  });
+
+  it('puts the note in the middle of the cell the two paths enclose', () => {
+    const html = renderCategory('f : A -> B\ng : B -> D\nh : A -> C\nk : C -> D\ng . f = k . h $\\equiv_{\\mathrm{AC}}$');
+    const n = note(html)!;
+    expect(n.tex).toBe('\\equiv_{\\mathrm{AC}}');
+    const [a, d] = [objAt(html, 'A'), objAt(html, 'D')];
+    expect(n.x).toBeCloseTo((a.x + d.x) / 2, 0);
+    expect(n.y).toBeCloseTo((a.y + d.y) / 2, 0);
+    expect([n.dx, n.dy]).toEqual([0, 0]);
+  });
+
+  it('takes a note on a shortcut declaration too', () => {
+    expect(note(renderCategory('f : A -> B\ng : B -> C\nh : A -> C = g . f $\\cong$'))?.tex).toBe('\\cong');
+  });
+
+  it('puts the note of a path through a loop by the loop\'s object, not on the arrows', () => {
+    const html = renderCategory('m : A -> B\ng : A -> B\nid : A -> A\ng . id = g $\\star$');
+    const n = note(html)!;
+    const a = objAt(html, 'A');
+    expect(Math.hypot(n.x - a.x, n.y - a.y)).toBeLessThan(20);
+    expect(n.dy).toBeGreaterThan(0); // below the object
+  });
+
+  it('draws nothing without a note', () => {
+    expect(renderCategory('f : A -> B\ng : B -> C\nh : A -> C\nh = g . f')).not.toContain('cd-cell');
   });
 });

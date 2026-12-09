@@ -520,6 +520,76 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
     renderEdgeAndTrack(a, b, label, 'induced', i.dom, i.cod, parallelOffsets.get(i) ?? 0);
   }
 
+  // Notes on equations (`… = … $\equiv_{\mathrm{AC}}$`), in the cell the two
+  // paths enclose: the barycentre of the objects either path goes through.
+  // A degenerate cell — every object on one line, as with a path through a
+  // loop — has no inside: the note goes beside that line, away from the
+  // figure's centre.
+  const arrowsByName = new Map<string, { dom: string; cod: string }>();
+  for (const m of [...ast.morphisms, ...ast.induced]) arrowsByName.set(m.name, m);
+  for (const eq of ast.equations) {
+    if (eq.note === undefined) continue;
+    const objs = new Set<string>();
+    for (const path of [eq.lhs, eq.rhs]) {
+      for (const n of path) {
+        const m = arrowsByName.get(n);
+        if (m) {
+          objs.add(m.dom);
+          objs.add(m.cod);
+        }
+      }
+    }
+    const pts = [...objs].map((o) => positions.get(o)).filter((p): p is Position => p !== undefined).map(toPx);
+    if (pts.length === 0) continue;
+    const gx = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+    const gy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+    // Collinear: the cross product of every point with the first two is 0.
+    const [p0, p1] = [pts[0]!, pts.find((p) => p.x !== pts[0]!.x || p.y !== pts[0]!.y)];
+    const flat = !p1 || pts.every((p) => Math.abs((p1.x - p0.x) * (p.y - p0.y) - (p1.y - p0.y) * (p.x - p0.x)) < 1e-6);
+    let [nx, ny, dx, dy] = [gx, gy, 0, 0];
+    // A path through a loop (`g . id = g`): the note goes by the loop's
+    // object, beside it — perpendicular to the loop, which points away from
+    // the figure's centre, on the lower side —, clear of the arrows' labels,
+    // which sit at their midpoints.
+    const loopObj = [...eq.lhs, ...eq.rhs]
+      .map((n) => arrowsByName.get(n))
+      .find((m) => m !== undefined && m.dom === m.cod)?.dom;
+    const at = loopObj !== undefined ? positions.get(loopObj) : undefined;
+    if (flat && at) {
+      const o = toPx(at);
+      const away = Math.hypot(o.x - centroidPx.x, o.y - centroidPx.y) < 1
+        ? -Math.PI / 2
+        : Math.atan2(o.y - centroidPx.y, o.x - centroidPx.x);
+      const a1 = away + Math.PI / 2;
+      const a2 = away - Math.PI / 2;
+      // The lower of the two sides (then the right one).
+      const t = Math.sin(a1) > Math.sin(a2) + 1e-9 || (Math.abs(Math.sin(a1) - Math.sin(a2)) < 1e-9 && Math.cos(a1) > Math.cos(a2)) ? a1 : a2;
+      dx = Math.cos(t);
+      dy = Math.sin(t);
+      nx = o.x + dx * (FONT_PX / 2 + LABEL_OFFSET);
+      ny = o.y + dy * (FONT_PX / 2 + LABEL_OFFSET);
+    } else if (flat) {
+      // Perpendicular to the line (or upward for a single object), on the
+      // side away from the figure's centre.
+      let px = 0;
+      let py = -1;
+      if (p1) {
+        const len = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        px = -(p1.y - p0.y) / len;
+        py = (p1.x - p0.x) / len;
+        if (px * (centroidPx.x - gx) + py * (centroidPx.y - gy) > 0) [px, py] = [-px, -py];
+      }
+      nx = gx + px * (FONT_PX + LABEL_OFFSET);
+      ny = gy + py * (FONT_PX + LABEL_OFFSET);
+      [dx, dy] = [px, py];
+    }
+    const placed = dx === 0 && dy === 0
+      ? { svg: mathPlaceholder(eq.note, 'cd-cell', LABEL_EM, nx, ny, 0, 0), bbox: centredBox(nx, ny, eq.note) }
+      : placeLabel({ text: '', latex: eq.note }, nx, ny, dx, dy);
+    bodyParts.push(placed.svg.replace('cd-edge-label', 'cd-cell'));
+    bbox = expandBbox(bbox, placed.bbox);
+  }
+
   // Object labels — drawn last so they sit on top of any arrow head.
   // Each object label may also stick out past the grid origin (e.g. a
   // multi-char name like `F(X)` extends past x=0 when placed at column 0).
@@ -562,7 +632,15 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
   const defs =
     `<defs><marker id="cd-arrow" viewBox="0 0 10 10" refX="9" refY="5" ` +
     `markerWidth="7" markerHeight="7" orient="auto-start-reverse">` +
-    `<path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>`;
+    `<path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker>` +
+    // (epi): a double head, the second just behind the first.
+    `<marker id="cd-arrow-epi" viewBox="0 0 16 10" refX="15" refY="5" ` +
+    `markerWidth="11.2" markerHeight="7" orient="auto">` +
+    `<path d="M0,0 L10,5 L0,10 Z M6,0 L16,5 L6,10 Z" fill="currentColor"/></marker>` +
+    // (mono): a tail at the start, its point on the line, its arms back.
+    `<marker id="cd-tail" viewBox="0 0 10 10" refX="6" refY="5" ` +
+    `markerWidth="7" markerHeight="7" orient="auto">` +
+    `<path d="M1,1 L6,5 L1,9" fill="none" stroke="currentColor" stroke-width="1.4"/></marker></defs>`;
   return `${header}${defs}${bodyParts.join('')}</svg>`;
 }
 
@@ -584,13 +662,24 @@ function expandBbox(a: BBox, b: BBox): BBox {
 
 // ---- Helpers ------------------------------------------------------------
 
-const MOD_GLYPH = { mono: '↣', epi: '↠', iso: '≅' } as const;
-const MOD_TEX = { mono: '\\rightarrowtail', epi: '\\twoheadrightarrow', iso: '\\cong' } as const;
+// (mono) and (epi) are drawn by the arrow itself — a tail, a double head —,
+// as in print; (iso) is written next to the label, ≅.
+const MOD_GLYPH = { iso: '≅' } as const;
+const MOD_TEX = { iso: '\\cong' } as const;
+
+/** The markers of an arrow: a tail for a mono, a double head for an epi. */
+function arrowMarkers(props: readonly string[]): string {
+  const start = props.includes('mono') ? ' marker-start="url(#cd-tail)"' : '';
+  const end = props.includes('epi') ? 'url(#cd-arrow-epi)' : 'url(#cd-arrow)';
+  return `${start} marker-end="${end}"`;
+}
 
 /** The label of an arrow: its name, or its LaTeX label when it has one. */
 interface EdgeLabel {
   text: string;
   latex?: string;
+  /** The arrow's markers (arrowMarkers). */
+  markers?: string;
 }
 
 /**
@@ -598,14 +687,15 @@ interface EdgeLabel {
  *   label (`$\tilde{\pi}$`), plus any `(mono)` / `(epi)` / `(iso)` mark.
  */
 function labelOf(m: Morphism): EdgeLabel {
-  const order: (keyof typeof MOD_GLYPH)[] = ['mono', 'epi', 'iso'];
+  const order: (keyof typeof MOD_GLYPH)[] = ['iso'];
   const props = order.filter((p) => m.props.includes(p));
+  const markers = arrowMarkers(m.props);
   if (m.label !== undefined) {
     const marks = props.map((p) => MOD_TEX[p]).join('\\,');
-    return { text: m.name, latex: marks === '' ? m.label : `${m.label}\\;${marks}` };
+    return { text: m.name, latex: marks === '' ? m.label : `${m.label}\\;${marks}`, markers };
   }
   const suffix = props.map((p) => MOD_GLYPH[p]).join(' ');
-  return { text: suffix === '' ? m.name : `${m.name} ${suffix}` };
+  return { text: suffix === '' ? m.name : `${m.name} ${suffix}`, markers };
 }
 
 // Arrow labels are set at LABEL_EM of the objects' size (the stylesheet's
@@ -641,6 +731,13 @@ function placeLabel(l: EdgeLabel, ax: number, ay: number, dx: number, dy: number
       : `<text x="${round(cx)}" y="${round(cy)}" text-anchor="middle" dominant-baseline="middle" ` +
         `class="cd-edge-label" fill="currentColor">${escapeXml(l.text)}</text>`;
   return { svg, bbox: { minX: cx - hw, minY: cy - hh, maxX: cx + hw, maxY: cy + hh } };
+}
+
+/** The estimated box of a LaTeX note centred on (x, y). */
+function centredBox(x: number, y: number, latex: string): BBox {
+  const hw = latexHalfWidth(latex, LABEL_EM);
+  const hh = FONT_PX * LABEL_EM * 0.6;
+  return { minX: x - hw, minY: y - hh, maxX: x + hw, maxY: y + hh };
 }
 
 /**
@@ -751,7 +848,7 @@ function drawEdge(
   const lineEl =
     `<line x1="${round(sx)}" y1="${round(sy)}" x2="${round(ex)}" y2="${round(ey)}" ` +
     `class="${lineCls}" stroke="currentColor" stroke-width="1"${dash} ` +
-    `marker-end="url(#cd-arrow)"/>`;
+    `${label.markers ?? ' marker-end="url(#cd-arrow)"'}/>`;
   // Label placement: on the perpendicular side opposite to the figure
   // centroid (i.e. outside the figure for closed shapes like triangles
   // and squares). The label is offset by LABEL_OFFSET plus half its
@@ -833,7 +930,7 @@ function drawLoop(
     `<path d="M${round(s0.x)},${round(s0.y)} C${round(c1.x)},${round(c1.y)} ` +
     `${round(c2.x)},${round(c2.y)} ${round(e0.x)},${round(e0.y)}" ` +
     `class="cd-edge cd-edge-${kind} cd-edge-loop" fill="none" stroke="currentColor" ` +
-    `stroke-width="1"${dash} marker-end="url(#cd-arrow)"/>`;
+    `stroke-width="1"${dash}${label.markers ?? ' marker-end="url(#cd-arrow)"'}/>`;
   // The label sits beyond the loop's apex — the curve at t = 1/2 —, its
   // near edge LABEL_OFFSET away.
   const mid = {

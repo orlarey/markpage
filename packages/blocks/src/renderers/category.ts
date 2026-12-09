@@ -47,6 +47,9 @@ export interface Induced {
 
 export interface Equation {
   line: number;
+  /** `g . f = k . h $\equiv_{\mathrm{AC}}$`: a LaTeX note drawn in the cell
+   *  the two paths enclose. Typographic only — the check is that of `=`. */
+  note?: string;
   lhs: string[]; // path read right-to-left: `g . f` → ['g', 'f']
   rhs: string[];
 }
@@ -378,11 +381,11 @@ function parseMorphismLine(text: string, line: number, ast: CdAst, errors: CdErr
   }
   // `= path` — shortcut equation co-located with declaration.
   if (trail.startsWith('=')) {
-    const rhs = trail.slice(1).trim();
+    const { body: rhs, note } = splitNote(trail.slice(1).trim());
     const path = parsePath(rhs, line, errors);
     if (path === null) return;
     ast.morphisms.push(morphism());
-    ast.equations.push({ line, lhs: [name ?? ''], rhs: path });
+    ast.equations.push({ line, lhs: [name ?? ''], rhs: path, ...(note !== undefined ? { note } : {}) });
     return;
   }
   errors.push({
@@ -391,14 +394,23 @@ function parseMorphismLine(text: string, line: number, ast: CdAst, errors: CdErr
   });
 }
 
+/** A trailing `$…$` note on an equation: the text without it, and the note. */
+function splitNote(text: string): { body: string; note?: string } {
+  const m = /^(.*?)\s*\$([^$]+)\$\s*$/u.exec(text);
+  if (!m) return { body: text };
+  const note = (m[2] ?? '').trim();
+  return note === '' ? { body: (m[1] ?? '').trim() } : { body: (m[1] ?? '').trim(), note };
+}
+
 function parseEquation(text: string, line: number, ast: CdAst, errors: CdError[]): void {
-  const eqIdx = text.indexOf('=');
-  const lhsTxt = text.slice(0, eqIdx).trim();
-  const rhsTxt = text.slice(eqIdx + 1).trim();
+  const { body, note } = splitNote(text);
+  const eqIdx = body.indexOf('=');
+  const lhsTxt = body.slice(0, eqIdx).trim();
+  const rhsTxt = body.slice(eqIdx + 1).trim();
   const lhs = parsePath(lhsTxt, line, errors);
   const rhs = parsePath(rhsTxt, line, errors);
   if (lhs === null || rhs === null) return;
-  ast.equations.push({ line, lhs, rhs });
+  ast.equations.push({ line, lhs, rhs, ...(note !== undefined ? { note } : {}) });
 }
 
 /**

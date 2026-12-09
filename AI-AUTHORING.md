@@ -373,6 +373,30 @@ does for an arrow. Labels are composed by MathJax, like `$…$` in
 the text — prefer them to combining marks on Greek letters (`π̃`),
 which the text font places beside the letter rather than on it.
 
+**Arrow shapes.** `(mono)` draws the arrow with a tail (↣),
+`(epi)` with a double head (↠), and `(iso)` writes ≅ next to the
+label; they combine (`(mono, epi)`), and with a LaTeX label:
+`m : A -> B (mono) $\iota$`.
+
+**Notes on equations.** A `$…$` after an equation is a note set in
+the middle of the cell its two paths enclose — to say, for
+instance, that the square commutes modulo associativity and
+commutativity. markpage checks the equation as any other (both
+paths have the same source and target); the note is typographic:
+
+````
+```category "Naturality, modulo AC"
+rk : Vn -> Vm
+pn : Vn -> Sn
+pm : Vm -> Sm
+kt : Sn -> Sm $\tilde{\kappa}$
+pm . rk = kt . pn $\equiv_{\mathrm{AC}}$
+```
+````
+
+For a path through a loop (`g . id = g`), the note goes beside the
+loop's object.
+
 **Endomorphisms and parallel arrows.** An arrow from an object to
 itself (`s : A -> A`) is drawn as a loop on that object, outside
 the figure. Several arrows between the same two objects — same
