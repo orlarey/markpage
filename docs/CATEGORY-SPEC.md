@@ -86,6 +86,7 @@ line            ::= directive
                   | objects-decl
                   | morphism-decl
                   | induced-decl
+                  | object-label
                   | equation
                   | comment
 
@@ -93,12 +94,14 @@ directive       ::= "direction:" ("TB" | "BT" | "LR" | "RL")
 objects-decl    ::= "objects:" objlist     # optionnel
 objlist         ::= ident ("," ident)*
 
-morphism-decl   ::= ident ":" ident "->" ident modifier? equation-suffix?
+morphism-decl   ::= ident ":" ident "->" ident modifier? label? equation-suffix?
+label           ::= "$" latex "$"                 # étiquette dessinée, composée par MathJax
+object-label    ::= "object" ident label         # l'étiquette d'un objet
 modifier        ::= "(" prop ("," prop)* ")"
 equation-suffix ::= "=" path
 prop            ::= "epi" | "mono" | "iso"
 
-induced-decl    ::= ident ":" ident "->" ident "by" "(" arglist ")"
+induced-decl    ::= ident ":" ident "->" ident label? "by" "(" arglist ")"
 arglist         ::= (ident ("," ident)*)?       # vide pour les universels absolus (terminal / initial)
 
 equation        ::= path "=" path

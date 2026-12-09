@@ -31,6 +31,9 @@ export interface Morphism {
   dom: string;
   cod: string;
   props: MorphismProp[];
+  /** The label to draw, in LaTeX (`$\tilde{\pi}$` → `\tilde{\pi}`), when
+   *  it differs from the name; composed by MathJax at hydrate time. */
+  label?: string;
 }
 
 export interface Induced {
@@ -39,6 +42,7 @@ export interface Induced {
   dom: string;
   cod: string;
   by: string[]; // empty for absolute universals (terminal / initial)
+  label?: string; // LaTeX, as for Morphism
 }
 
 export interface Equation {
@@ -57,6 +61,8 @@ export interface CdAst {
   // Drives stricter typo detection (every morphism endpoint must be in
   // the declared list); when false, objects are inferred from endpoints.
   objectsDeclared: boolean;
+  /** `object Vn $\mathbb{V}_n$`: the LaTeX label drawn for an object. */
+  objectLabels: Map<string, { line: number; latex: string }>;
 }
 
 export interface CdError {
@@ -110,6 +116,7 @@ const IDENT = `(?:${NAME_RE}(?:\\(\\s*${NAME_RE}(?:\\s*,\\s*${NAME_RE})*\\s*\\))
 const RESERVED = new Set([
   'direction',
   'objects',
+  'object',
   'by',
   'epi',
   'mono',
@@ -136,6 +143,7 @@ export function parse(source: string): CdParseResult {
     induced: [],
     equations: [],
     objectsDeclared: false,
+    objectLabels: new Map(),
   };
 
   // The editor's input ligatures convert `->` to `→` at typing time —
@@ -184,7 +192,22 @@ export function parse(source: string): CdParseResult {
     }
   }
 
+  // A label for an object no morphism mentions (nor `objects:` lists) is a
+  // typo: it would otherwise be silently dropped.
+  const known = new Set(ast.objects.map((o) => o.name));
+  for (const [name, { line }] of ast.objectLabels) {
+    if (!known.has(name)) {
+      errors.push({ line, message: `label for unknown object "${name}" (no morphism has it as an endpoint)` });
+    }
+  }
+
   return { ok: errors.length === 0, ast, errors };
+}
+
+/** A LaTeX label: `$…$`, non-empty, no `$` inside. `null` when malformed. */
+function latexLabel(raw: string): string | null {
+  const m = /^\$([^$]+)\$$/u.exec(raw.trim());
+  return m ? (m[1] ?? '').trim() : null;
 }
 
 /**
@@ -194,6 +217,24 @@ export function parse(source: string): CdParseResult {
  *   or errors.
  */
 function parseLine(text: string, line: number, ast: CdAst, errors: CdError[]): void {
+  // `object Vn $\mathbb{V}_n$` — the label an object is drawn with.
+  const objMatch = /^object\s+(\S+)\s*(.*)$/u.exec(text);
+  if (objMatch) {
+    const name = objMatch[1] ?? '';
+    const latex = latexLabel(objMatch[2] ?? '');
+    if (!IDENT_RE.test(name)) {
+      const stray = strayCharacter(name);
+      errors.push({ line, message: `invalid object identifier: "${name}"${stray !== '' ? ` — ${stray}` : ''}` });
+    } else if (latex === null) {
+      errors.push({ line, message: `object label: expected "object ${name} $latex$", got "${text}"` });
+    } else if (ast.objectLabels.has(name)) {
+      errors.push({ line, message: `duplicate label for object "${name}"` });
+    } else {
+      ast.objectLabels.set(name, { line, latex });
+    }
+    return;
+  }
+
   // Directives — start with a keyword + colon.
   const dirMatch = /^(direction|objects)\s*:\s*(.*)$/u.exec(text);
   if (dirMatch) {
@@ -255,7 +296,7 @@ function parseObjects(rest: string, line: number, ast: CdAst, errors: CdError[])
 }
 
 // Morphism declaration matcher:
-//   <name> ":" <dom> "->" <cod>  [<modifier>]  ([= <path>]  |  [by (<args>)])
+//   <name> ":" <dom> "->" <cod>  [<modifier>]  [$<latex label>$]  ([= <path>]  |  [by (<args>)])
 //
 // The two trailing forms are mutually exclusive — `=` for a shortcut
 // equation, `by (...)` for an induced morphism. Both are forbidden on
@@ -267,6 +308,7 @@ const MORPHISM_HEAD_RE = new RegExp(
     `\\s*->\\s*` +
     `(${NAME_RE}(?:\\(\\s*${NAME_RE}(?:\\s*,\\s*${NAME_RE})*\\s*\\))?)` +
     `(?:\\s*\\(\\s*([^)]+?)\\s*\\))?` + // optional (mono, epi, iso)
+    `(?:\\s*\\$([^$]+)\\$)?` + // optional label, in LaTeX: $\tilde{\pi}$
     `\\s*(.*)$`, // trailing: either `= path` or `by (...)` or nothing
   'u',
 );
@@ -274,7 +316,7 @@ const MORPHISM_HEAD_RE = new RegExp(
 function parseMorphismLine(text: string, line: number, ast: CdAst, errors: CdError[]): void {
   const m = MORPHISM_HEAD_RE.exec(text);
   if (!m) {
-    const stray = strayCharacter(text);
+    const stray = strayCharacter(text.replace(/\$[^$]*\$/gu, ' '));
     errors.push({
       line,
       message: stray !== ''
@@ -283,7 +325,8 @@ function parseMorphismLine(text: string, line: number, ast: CdAst, errors: CdErr
     });
     return;
   }
-  const [, name, dom, cod, modRaw, trailRaw] = m;
+  const [, name, dom, cod, modRaw, labelRaw, trailRaw] = m;
+  const label = labelRaw !== undefined ? labelRaw.trim() : undefined;
   if (RESERVED.has(name ?? '')) {
     errors.push({ line, message: `"${name}" is a reserved keyword, can't be a morphism name` });
     return;
@@ -299,8 +342,16 @@ function parseMorphismLine(text: string, line: number, ast: CdAst, errors: CdErr
     }
   }
   const trail = (trailRaw ?? '').trim();
+  const morphism = (): Morphism => ({
+    line,
+    name: name ?? '',
+    dom: dom ?? '',
+    cod: cod ?? '',
+    props,
+    ...(label !== undefined && label !== '' ? { label } : {}),
+  });
   if (trail === '') {
-    ast.morphisms.push({ line, name: name ?? '', dom: dom ?? '', cod: cod ?? '', props });
+    ast.morphisms.push(morphism());
     return;
   }
   // `by (...)` — induced morphism.
@@ -315,7 +366,14 @@ function parseMorphismLine(text: string, line: number, ast: CdAst, errors: CdErr
         errors.push({ line, message: `invalid morphism reference in by(): "${a}"` });
       }
     }
-    ast.induced.push({ line, name: name ?? '', dom: dom ?? '', cod: cod ?? '', by });
+    ast.induced.push({
+      line,
+      name: name ?? '',
+      dom: dom ?? '',
+      cod: cod ?? '',
+      by,
+      ...(label !== undefined && label !== '' ? { label } : {}),
+    });
     return;
   }
   // `= path` — shortcut equation co-located with declaration.
@@ -323,7 +381,7 @@ function parseMorphismLine(text: string, line: number, ast: CdAst, errors: CdErr
     const rhs = trail.slice(1).trim();
     const path = parsePath(rhs, line, errors);
     if (path === null) return;
-    ast.morphisms.push({ line, name: name ?? '', dom: dom ?? '', cod: cod ?? '', props });
+    ast.morphisms.push(morphism());
     ast.equations.push({ line, lhs: [name ?? ''], rhs: path });
     return;
   }

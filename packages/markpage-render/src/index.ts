@@ -40,6 +40,7 @@ export {
 export {
   hydratePreview,
   renderMathInlines,
+  renderCategoryMath,
   renderMathBlocks,
   renderMermaidBlocks,
   type HydrateOptions,

@@ -44,6 +44,9 @@ export async function renderMathInlines(
   fontSet: MathFontSet = 'newcm',
   preamble = '',
 ): Promise<void> {
+  // The LaTeX labels of category diagrams are inline math too: every host
+  // that hydrates inline math gets them.
+  await renderCategoryMath(target, fontSet, preamble);
   const placeholders = Array.from(
     target.querySelectorAll<HTMLElement>('span.math-inline[data-math]'),
   );
@@ -191,4 +194,105 @@ export async function renderMermaidBlocks(target: HTMLElement): Promise<void> {
       pre.replaceWith(wrapper);
     }),
   );
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * Purpose: Compose the LaTeX labels of `category` diagrams — `$\tilde{\pi}$`
+ *   on an arrow, `object Vn $\mathbb{V}_n$` — with MathJax, inside the
+ *   diagram's SVG.
+ * How: The diagram leaves a `<g class="cd-math" data-math data-em data-x
+ *   data-y data-dx data-dy>` per label: an anchor (x, y) and the direction
+ *   (dx, dy) away from its arrow, or (0, 0) for an object, centred on its
+ *   place. MathJax's SVG is nested there at its real size — `em` times the
+ *   diagram's font size, its viewBox being in thousandths of an em — and
+ *   pushed out from the anchor by its half extent in that direction, as the
+ *   renderer does for a plain name with an estimated size. The diagram's
+ *   viewBox then grows to take in any label that reaches past it, its width
+ *   and height (in em) growing in proportion. A label MathJax cannot compose
+ *   is shown as its source, in red.
+ */
+export async function renderCategoryMath(
+  target: HTMLElement,
+  fontSet: MathFontSet = 'newcm',
+  preamble = '',
+): Promise<void> {
+  const placeholders = Array.from(target.querySelectorAll<SVGGElement>('svg.category-svg g.cd-math[data-math]'));
+  if (placeholders.length === 0) return;
+  const boxes = new Map<SVGSVGElement, { minX: number; minY: number; maxX: number; maxY: number }[]>();
+  await Promise.all(
+    placeholders.map(async (g) => {
+      const root = g.closest('svg.category-svg') as SVGSVGElement | null;
+      if (!root || g.childElementCount > 0) return; // already composed
+      const num = (k: string): number => Number.parseFloat(g.dataset[k] ?? '0') || 0;
+      const fontPx = Number.parseFloat(root.getAttribute('font-size') ?? '14') || 14;
+      const em = num('em') || 1;
+      const [x, y, dx, dy] = [num('x'), num('y'), num('dx'), num('dy')];
+      const source = g.dataset['math'] ?? '';
+      const result = await renderMath(source, false, fontSet, preamble);
+      let w: number;
+      let h: number;
+      let node: Element;
+      if (result.ok) {
+        const doc = new DOMParser().parseFromString(makeIdsUnique(result.svg), 'image/svg+xml');
+        const svg = doc.documentElement;
+        const vb = (svg.getAttribute('viewBox') ?? '0 0 1000 1000').split(/[\s,]+/).map(Number);
+        w = ((vb[2] ?? 1000) / 1000) * fontPx * em;
+        h = ((vb[3] ?? 1000) / 1000) * fontPx * em;
+        svg.removeAttribute('style'); // MathJax's vertical-align: none here
+        node = document.importNode(svg, true);
+      } else {
+        w = source.length * fontPx * em * 0.5;
+        h = fontPx * em;
+        node = document.createElementNS(SVG_NS, 'text');
+        node.setAttribute('text-anchor', 'middle');
+        node.setAttribute('dominant-baseline', 'middle');
+        node.setAttribute('fill', '#d1242f');
+        node.textContent = source;
+        g.setAttribute('class', `${g.getAttribute('class') ?? ''} math-error`);
+        const title = document.createElementNS(SVG_NS, 'title');
+        title.textContent = `Erreur LaTeX : ${result.error}`;
+        g.append(title);
+      }
+      const d = Math.abs(dx) * (w / 2) + Math.abs(dy) * (h / 2);
+      const cx = x + dx * d;
+      const cy = y + dy * d;
+      if (node.localName === 'svg') {
+        node.setAttribute('x', String(Math.round((cx - w / 2) * 100) / 100));
+        node.setAttribute('y', String(Math.round((cy - h / 2) * 100) / 100));
+        node.setAttribute('width', String(Math.round(w * 100) / 100));
+        node.setAttribute('height', String(Math.round(h * 100) / 100));
+      } else {
+        node.setAttribute('x', String(cx));
+        node.setAttribute('y', String(cy));
+        node.setAttribute('font-size', String(fontPx * em));
+      }
+      g.append(node);
+      const list = boxes.get(root) ?? [];
+      list.push({ minX: cx - w / 2, minY: cy - h / 2, maxX: cx + w / 2, maxY: cy + h / 2 });
+      boxes.set(root, list);
+    }),
+  );
+  // Grow each diagram's viewBox to take in its labels.
+  for (const [root, list] of boxes) {
+    const vb = (root.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number);
+    if (vb.length !== 4 || vb.some((v) => !Number.isFinite(v))) continue;
+    const [vx, vy, vw, vh] = vb as [number, number, number, number];
+    const SAFETY = 4;
+    const minX = Math.min(vx, ...list.map((b) => b.minX - SAFETY));
+    const minY = Math.min(vy, ...list.map((b) => b.minY - SAFETY));
+    const maxX = Math.max(vx + vw, ...list.map((b) => b.maxX + SAFETY));
+    const maxY = Math.max(vy + vh, ...list.map((b) => b.maxY + SAFETY));
+    const nw = maxX - minX;
+    const nh = maxY - minY;
+    if (minX === vx && minY === vy && nw === vw && nh === vh) continue;
+    const grow = (attr: string, ratio: number): void => {
+      const m = /^([\d.]+)(em|px)?$/.exec(root.getAttribute(attr) ?? '');
+      if (m) root.setAttribute(attr, `${Math.round(Number(m[1]) * ratio * 1000) / 1000}${m[2] ?? ''}`);
+    };
+    grow('width', nw / vw);
+    grow('height', nh / vh);
+    root.setAttribute('viewBox', `${Math.floor(minX)} ${Math.floor(minY)} ${Math.ceil(nw)} ${Math.ceil(nh)}`);
+  }
 }

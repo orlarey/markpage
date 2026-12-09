@@ -350,6 +350,29 @@ allowed in a name: the error message names the offending
 character. The typography heuristic of `inference` blocks does
 **not** run here, so what you type is what gets rendered.
 
+**Labels in LaTeX.** A name serves both in the equations and in
+the figure. To draw something a name cannot hold — an accent on a
+Greek letter, a superscript star, brackets —, give the arrow a
+label in LaTeX, between dollars, after the declaration (and after
+its modifier, if any). The name stays the one equations use:
+
+````
+```category "Labels"
+object Vn $\mathbb{V}_n$
+object Dn $\mathcal{D}^n$
+pt  : Vn -> Vm $\tilde{\pi}$
+sem : Vn -> Dn $[\![\cdot]\!]$
+m   : Vn -> Vm (mono) $\iota$
+rk  : Vm -> Dn $\mathrm{red}_{\oplus}$
+rk . pt = sem
+```
+````
+
+`object Name $…$` gives an object its label, as `name : … $…$`
+does for an arrow. Labels are composed by MathJax, like `$…$` in
+the text — prefer them to combining marks on Greek letters (`π̃`),
+which the text font places beside the letter rather than on it.
+
 **Endomorphisms and parallel arrows.** An arrow from an object to
 itself (`s : A -> A`) is drawn as a loop on that object, outside
 the figure. Several arrows between the same two objects — same

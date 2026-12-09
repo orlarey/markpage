@@ -27,7 +27,6 @@ import type { CdAst, Morphism, Induced } from './category.js';
 const CELL = 64;
 const PADDING = 16;
 const FONT_PX = 14;
-const CHAR_PX = 8; // approximation of x-height-ish text width per char
 const LABEL_OFFSET = 6; // perpendicular distance from arrow to its label
 const NODE_HALF_HEIGHT = 8; // half cap-height — used for edge endpoint trim
 // Bounds of the `scale=` fence option.
@@ -462,10 +461,16 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
   // Loops already drawn on each object: a second endomorphism of the same
   // object turns its loop to another side.
   const loopsOn = new Map<string, number>();
+  // Half the drawn width of an object's name: its LaTeX label's when it has
+  // one (`object Vn $\mathbb{V}_n$`), else its own characters'.
+  const objHalf = (name: string): number => {
+    const latex = ast.objectLabels?.get(name)?.latex;
+    return latex !== undefined ? latexHalfWidth(latex, 1) : textHalfWidth(name, 1);
+  };
   const renderEdgeAndTrack = (
     a: Position,
     b: Position,
-    label: string,
+    label: EdgeLabel,
     kind: 'skeletal' | 'shortcut' | 'induced',
     domName: string,
     codName: string,
@@ -474,7 +479,7 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
     if (domName === codName) {
       const k = loopsOn.get(domName) ?? 0;
       loopsOn.set(domName, k + 1);
-      const loop = drawLoop(toPx(a), label, kind, domName, centroidPx, k);
+      const loop = drawLoop(toPx(a), label, kind, objHalf(domName), centroidPx, k);
       bodyParts.push(loop.svg);
       bbox = expandBbox(bbox, loop.bbox);
       return;
@@ -484,8 +489,8 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
       toPx(b),
       label,
       kind,
-      domName,
-      codName,
+      objHalf(domName),
+      objHalf(codName),
       centroidPx,
       perpShift,
     );
@@ -511,7 +516,8 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
     const a = positions.get(i.dom);
     const b = positions.get(i.cod);
     if (!a || !b) continue;
-    renderEdgeAndTrack(a, b, i.name, 'induced', i.dom, i.cod, parallelOffsets.get(i) ?? 0);
+    const label: EdgeLabel = i.label !== undefined ? { text: i.name, latex: i.label } : { text: i.name };
+    renderEdgeAndTrack(a, b, label, 'induced', i.dom, i.cod, parallelOffsets.get(i) ?? 0);
   }
 
   // Object labels — drawn last so they sit on top of any arrow head.
@@ -519,11 +525,14 @@ export function emitSvg(ast: CdAst, opts: { scale?: number } = {}): string | nul
   // multi-char name like `F(X)` extends past x=0 when placed at column 0).
   for (const [name, p] of positions) {
     const px = toPx(p);
+    const latex = ast.objectLabels?.get(name)?.latex;
     bodyParts.push(
-      `<text x="${px.x}" y="${px.y}" text-anchor="middle" ` +
-        `dominant-baseline="middle" class="cd-obj" fill="currentColor">${escapeXml(name)}</text>`,
+      latex !== undefined
+        ? mathPlaceholder(latex, 'cd-obj', 1, px.x, px.y, 0, 0)
+        : `<text x="${px.x}" y="${px.y}" text-anchor="middle" ` +
+            `dominant-baseline="middle" class="cd-obj" fill="currentColor">${escapeXml(name)}</text>`,
     );
-    const hw = halfTextWidth(name);
+    const hw = objHalf(name);
     const hh = FONT_PX / 2;
     bbox = expandBbox(bbox, {
       minX: px.x - hw,
@@ -576,19 +585,75 @@ function expandBbox(a: BBox, b: BBox): BBox {
 // ---- Helpers ------------------------------------------------------------
 
 const MOD_GLYPH = { mono: '↣', epi: '↠', iso: '≅' } as const;
+const MOD_TEX = { mono: '\\rightarrowtail', epi: '\\twoheadrightarrow', iso: '\\cong' } as const;
+
+/** The label of an arrow: its name, or its LaTeX label when it has one. */
+interface EdgeLabel {
+  text: string;
+  latex?: string;
+}
 
 /**
- * Purpose: Build the visible edge label — morphism name plus any
- *   `(mono)` / `(epi)` / `(iso)` suffix glyph.
+ * Purpose: Build the visible edge label — the morphism's name, or its LaTeX
+ *   label (`$\tilde{\pi}$`), plus any `(mono)` / `(epi)` / `(iso)` mark.
  */
-function labelOf(m: Morphism): string {
-  if (m.props.length === 0) return m.name;
+function labelOf(m: Morphism): EdgeLabel {
   const order: (keyof typeof MOD_GLYPH)[] = ['mono', 'epi', 'iso'];
-  const suffix = order
-    .filter((p) => m.props.includes(p))
-    .map((p) => MOD_GLYPH[p])
-    .join(' ');
-  return suffix === '' ? m.name : `${m.name} ${suffix}`;
+  const props = order.filter((p) => m.props.includes(p));
+  if (m.label !== undefined) {
+    const marks = props.map((p) => MOD_TEX[p]).join('\\,');
+    return { text: m.name, latex: marks === '' ? m.label : `${m.label}\\;${marks}` };
+  }
+  const suffix = props.map((p) => MOD_GLYPH[p]).join(' ');
+  return { text: suffix === '' ? m.name : `${m.name} ${suffix}` };
+}
+
+// Arrow labels are set at LABEL_EM of the objects' size (the stylesheet's
+// .cd-edge-label { font-size: 0.85em }).
+const LABEL_EM = 0.85;
+
+/** The half extents of a label, in drawing units (estimates). */
+function labelExtent(l: EdgeLabel): { hw: number; hh: number } {
+  return l.latex !== undefined
+    ? { hw: latexHalfWidth(l.latex, LABEL_EM), hh: FONT_PX * LABEL_EM * 0.6 }
+    : { hw: textHalfWidth(l.text, LABEL_EM), hh: (FONT_PX * LABEL_EM) / 2 };
+}
+
+/**
+ * Purpose: Place a label beyond an anchor point: (ax, ay) is where the
+ *   label's near edge should be, (dx, dy) the unit direction away from the
+ *   arrow. The centre is pushed out by the label's half extent in that
+ *   direction — its half height for a label above or below a horizontal
+ *   arrow, its half width beside a vertical one.
+ * How: A plain name is a <text>. A LaTeX label is a placeholder that the
+ *   host's hydrate step fills with MathJax's SVG (renderCategoryMath): it
+ *   keeps the anchor and the direction, so the label is placed again once
+ *   its real size is known.
+ */
+function placeLabel(l: EdgeLabel, ax: number, ay: number, dx: number, dy: number): { svg: string; bbox: BBox } {
+  const { hw, hh } = labelExtent(l);
+  const d = Math.abs(dx) * hw + Math.abs(dy) * hh;
+  const cx = ax + dx * d;
+  const cy = ay + dy * d;
+  const svg =
+    l.latex !== undefined
+      ? mathPlaceholder(l.latex, 'cd-edge-label', LABEL_EM, ax, ay, dx, dy)
+      : `<text x="${round(cx)}" y="${round(cy)}" text-anchor="middle" dominant-baseline="middle" ` +
+        `class="cd-edge-label" fill="currentColor">${escapeXml(l.text)}</text>`;
+  return { svg, bbox: { minX: cx - hw, minY: cy - hh, maxX: cx + hw, maxY: cy + hh } };
+}
+
+/**
+ * A LaTeX label to be composed by MathJax at hydrate time. (x, y) is the
+ * anchor and (dx, dy) the direction (0, 0: centred on the anchor, for an
+ * object); `em` the size relative to the objects.
+ */
+function mathPlaceholder(latex: string, cls: string, em: number, x: number, y: number, dx: number, dy: number): string {
+  return (
+    `<g class="cd-math ${cls}" data-math="${escapeXml(latex)}" data-em="${em}" ` +
+    `data-x="${round(x)}" data-y="${round(y)}" data-dx="${round(dx * 1000) / 1000}" ` +
+    `data-dy="${round(dy * 1000) / 1000}"></g>`
+  );
 }
 
 /**
@@ -649,10 +714,10 @@ function computeParallelOffsets(
 function drawEdge(
   a: { x: number; y: number },
   b: { x: number; y: number },
-  label: string,
+  label: EdgeLabel,
   kind: 'skeletal' | 'shortcut' | 'induced',
-  domName: string,
-  codName: string,
+  domHalf: number,
+  codHalf: number,
   centroidPx: { x: number; y: number },
   perpShift = 0,
 ): { svg: string; labelBbox: BBox } {
@@ -668,8 +733,12 @@ function drawEdge(
   // stops just at the glyph edge. Previously a single shared trim
   // mis-centred the visible segment when the endpoints had labels of
   // different widths.
-  const trimA = Math.max(NODE_HALF_HEIGHT, halfTextWidth(domName) + 4);
-  const trimB = Math.max(NODE_HALF_HEIGHT, halfTextWidth(codName) + 4);
+  // The glyph box seen along the arrow: its half width for a horizontal
+  // arrow, its half height for a vertical one, in between for a diagonal.
+  const reachOf = (half: number): number =>
+    Math.max(NODE_HALF_HEIGHT, Math.abs(ux) * half + Math.abs(uy) * (FONT_PX / 2)) + 4;
+  const trimA = reachOf(domHalf);
+  const trimB = reachOf(codHalf);
   // Perpendicular unit (90° CCW rotation of the direction).
   const perpX = -uy;
   const perpY = ux;
@@ -709,25 +778,15 @@ function drawEdge(
       sign = Math.abs(ux) >= Math.abs(uy) ? -1 : 1;
     }
   }
-  // Centre-to-line distance: LABEL_OFFSET gives the desired gap between
-  // the line and the *near edge* of the label, so we add the label's
-  // half-width so the centre sits one full half-width further out.
-  const labelDist = LABEL_OFFSET + halfTextWidth(label);
-  const labelOx = sign * perpX * labelDist;
-  const labelOy = sign * perpY * labelDist;
-  const labelEl =
-    `<text x="${round(mx + labelOx)}" y="${round(my + labelOy)}" ` +
-    `text-anchor="middle" dominant-baseline="middle" ` +
-    `class="cd-edge-label" fill="currentColor">${escapeXml(label)}</text>`;
-  const lhw = halfTextWidth(label);
-  const lhh = FONT_PX / 2;
-  const labelBbox: BBox = {
-    minX: mx + labelOx - lhw,
-    minY: my + labelOy - lhh,
-    maxX: mx + labelOx + lhw,
-    maxY: my + labelOy + lhh,
-  };
-  return { svg: lineEl + labelEl, labelBbox };
+  // The label's near edge sits LABEL_OFFSET from the line, on that side.
+  const placed = placeLabel(
+    label,
+    mx + sign * perpX * LABEL_OFFSET,
+    my + sign * perpY * LABEL_OFFSET,
+    sign * perpX,
+    sign * perpY,
+  );
+  return { svg: lineEl + placed.svg, labelBbox: placed.bbox };
 }
 
 /**
@@ -741,9 +800,9 @@ function drawEdge(
  */
 function drawLoop(
   c: { x: number; y: number },
-  label: string,
+  label: EdgeLabel,
   kind: 'skeletal' | 'shortcut' | 'induced',
-  objName: string,
+  objHalf: number,
   centroidPx: { x: number; y: number },
   nth: number,
 ): { svg: string; bbox: BBox } {
@@ -752,13 +811,13 @@ function drawLoop(
   const base = Math.hypot(vx, vy) < 1 ? -Math.PI / 2 : Math.atan2(vy, vx);
   const turn = nth === 0 ? 0 : (nth % 2 === 1 ? 1 : -1) * Math.ceil(nth / 2) * (Math.PI / 2);
   const angle = base + turn;
-  const hw = halfTextWidth(objName);
+  const hw = objHalf;
   const hh = FONT_PX / 2;
   // Distance from the object's centre to the edge of its glyph box, in
   // direction t (an ellipse through the box's half-width and half-height).
   const reach = (t: number): number => {
-    const cx = Math.cos(t) / (hw + 3);
-    const cy = Math.sin(t) / (hh + 3);
+    const cx = Math.cos(t) / (hw + 4);
+    const cy = Math.sin(t) / (hh + 4);
     return 1 / Math.hypot(cx, cy);
   };
   const SPREAD = 0.5; // half the angle between the loop's two ends
@@ -777,31 +836,108 @@ function drawLoop(
     `stroke-width="1"${dash} marker-end="url(#cd-arrow)"/>`;
   // The label sits beyond the loop's apex — the curve at t = 1/2 —, its
   // near edge LABEL_OFFSET away.
-  const lhw = halfTextWidth(label);
-  const lhh = FONT_PX / 2;
   const mid = {
     x: (s0.x + 3 * c1.x + 3 * c2.x + e0.x) / 8,
     y: (s0.y + 3 * c1.y + 3 * c2.y + e0.y) / 8,
   };
   const ux = Math.cos(angle);
   const uy = Math.sin(angle);
-  const toEdge = Math.abs(ux) * lhw + Math.abs(uy) * lhh;
-  const lx = mid.x + ux * (LABEL_OFFSET + toEdge);
-  const ly = mid.y + uy * (LABEL_OFFSET + toEdge);
-  const text =
-    `<text x="${round(lx)}" y="${round(ly)}" text-anchor="middle" dominant-baseline="middle" ` +
-    `class="cd-edge-label" fill="currentColor">${escapeXml(label)}</text>`;
-  const xs = [s0.x, e0.x, c1.x, c2.x, lx - lhw, lx + lhw];
-  const ys = [s0.y, e0.y, c1.y, c2.y, ly - lhh, ly + lhh];
+  const placed = placeLabel(label, mid.x + ux * LABEL_OFFSET, mid.y + uy * LABEL_OFFSET, ux, uy);
+  const xs = [s0.x, e0.x, c1.x, c2.x, placed.bbox.minX, placed.bbox.maxX];
+  const ys = [s0.y, e0.y, c1.y, c2.y, placed.bbox.minY, placed.bbox.maxY];
   return {
-    svg: path + text,
+    svg: path + placed.svg,
     bbox: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
   };
 }
 
-/** Half the drawn width of a name: combining marks take no room of their own. */
-function halfTextWidth(s: string): number {
-  return ([...s.replace(/\p{M}/gu, '')].length * CHAR_PX) / 2;
+/**
+ * The advance of a character, in em: an estimate, since the SVG is drawn
+ * before any font is measured. A flat 0.57 em a character underestimated the
+ * mathematical letters: the script 𝒩 of a fallback face is about 1.07 em,
+ * and a loop on it started inside the glyph.
+ */
+function charEm(ch: string): number {
+  const c = ch.codePointAt(0) ?? 0;
+  if (/\p{M}/u.test(ch)) return 0; // combining marks take no room of their own
+  if (c >= 0x1d49c && c <= 0x1d537) return 1.05; // script, fraktur: 𝒩, 𝔉
+  if (c >= 0x1d400 && c <= 0x1d7ff) return 0.8; // other math alphanumerics: 𝕍, 𝐀
+  if (c >= 0x2100 && c <= 0x214f) return 0.8; // letterlike: ℕ, ℝ, ℒ
+  if (
+    (c >= 0x1d2c && c <= 0x1d6a) || // modifier capitals and small letters: ᴺ, ᵢ
+    (c >= 0x1d9b && c <= 0x1dbf) || // modifier small letters: ᶜ
+    (c >= 0x2070 && c <= 0x209f) || // super- and subscripts: ⁿ, ₙ, ₁
+    (c >= 0x2b0 && c <= 0x2ff) // spacing modifier letters: ʰ, ˢ
+  ) {
+    return 0.42;
+  }
+  if (c >= 0x61 && c <= 0x7a) return 0.52; // a–z
+  if ((c >= 0x41 && c <= 0x5a) || (c >= 0x30 && c <= 0x39)) return 0.68; // A–Z, 0–9
+  if (c >= 0x370 && c <= 0x3ff) return 0.58; // Greek
+  return 0.62;
+}
+
+/** Half the drawn width of a name, set at `em` of the objects' size. */
+function textHalfWidth(s: string, em: number): number {
+  let w = 0;
+  for (const ch of s) w += charEm(ch);
+  return (w * FONT_PX * em) / 2;
+}
+
+// LaTeX commands that only decorate or select a font: no width of their own.
+const TEX_WRAPPERS = new Set([
+  'tilde', 'widetilde', 'hat', 'widehat', 'bar', 'overline', 'underline', 'vec', 'dot', 'ddot',
+  'check', 'breve', 'acute', 'grave', 'mathring', 'mathbb', 'mathcal', 'mathscr', 'mathfrak',
+  'mathrm', 'mathbf', 'mathit', 'mathsf', 'mathtt', 'boldsymbol', 'operatorname', 'text',
+  'left', 'right', 'big', 'Big', 'bigl', 'bigr', 'displaystyle', 'scriptstyle',
+]);
+
+/**
+ * Half the drawn width of a LaTeX label, estimated before MathJax composes
+ * it: a command is one symbol (or nothing for an accent or a font switch),
+ * what a ^ or _ raises or lowers counts at 0.7, spacing commands at their
+ * width. The hydrate step places the label again at its real size.
+ */
+function latexHalfWidth(tex: string, em: number): number {
+  let w = 0;
+  let scale = 1;
+  let groupDepth = 0;
+  let scriptDepth = -1; // the group depth at which a script began
+  for (let i = 0; i < tex.length; i += 1) {
+    const ch = tex[i]!;
+    if (ch === '\\') {
+      const m = /^\\([A-Za-z]+|.)/.exec(tex.slice(i));
+      const name = m?.[1] ?? '';
+      i += name.length;
+      if (name === ',' || name === ':' || name === ';') w += 0.25 * scale;
+      else if (name === 'quad') w += 1 * scale;
+      else if (!TEX_WRAPPERS.has(name)) w += 0.62 * scale;
+    } else if (ch === '^' || ch === '_') {
+      scale = 0.7;
+      scriptDepth = groupDepth;
+      // A script without braces covers one token only.
+      if (tex[i + 1] !== '{') {
+        const next = tex[i + 1] ?? '';
+        if (next !== '\\') {
+          w += charEm(next) * scale;
+          i += 1;
+          scale = 1;
+          scriptDepth = -1;
+        }
+      }
+    } else if (ch === '{') {
+      groupDepth += 1;
+    } else if (ch === '}') {
+      groupDepth -= 1;
+      if (scriptDepth === groupDepth) {
+        scale = 1;
+        scriptDepth = -1;
+      }
+    } else if (!/\s/.test(ch)) {
+      w += charEm(ch) * scale;
+    }
+  }
+  return (Math.max(w, 0.4) * FONT_PX * em) / 2;
 }
 
 function round(n: number): number {

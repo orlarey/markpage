@@ -116,3 +116,51 @@ describe('category: size', () => {
     expect(w(svg('f : A -> B', 'category scale=40').html)).toBeCloseTo(base * 3, 1);
   });
 });
+
+describe('category: LaTeX labels', () => {
+  it('reads $…$ after a declaration as the label, the name staying for equations', () => {
+    expect(errors('pt : A -> B $\\tilde{\\pi}$\ng : B -> C\nh : A -> C\nh = g . pt')).toEqual([]);
+    const html = renderCategory('pt : A -> B $\\tilde{\\pi}$');
+    expect(html).toMatch(/<g class="cd-math cd-edge-label" data-math="\\tilde\{\\pi\}"/);
+    expect(html).not.toMatch(/>pt</); // the name is not drawn
+  });
+
+  it('keeps the modifier, after the name, before the label', () => {
+    const html = renderCategory('m : A -> B (mono) $\\iota$');
+    expect(html).toMatch(/data-math="\\iota\\;\\rightarrowtail"/);
+  });
+
+  it('labels an induced arrow too', () => {
+    const html = renderCategory('f : A -> C\ng : B -> C\nu : A -> B $\\exists!\\,u$ by (f)');
+    expect(html).toMatch(/data-math="\\exists!\\,u"/);
+  });
+
+  it('labels an object with `object Name $latex$`', () => {
+    const html = renderCategory('object Vn $\\mathbb{V}_n$\nf : Vn -> B');
+    expect(html).toMatch(/<g class="cd-math cd-obj" data-math="\\mathbb\{V\}_n" data-em="1"/);
+    expect(html).not.toMatch(/>Vn</);
+  });
+
+  it('reports a label for an object no arrow has, and a malformed one', () => {
+    expect(errors('object C $\\mathbb{C}$\nf : A -> B')[0]).toMatch(/label for unknown object "C"/);
+    expect(errors('object A mathbb\nf : A -> B')[0]).toMatch(/object label: expected "object A \$latex\$"/);
+    expect(errors('object A $x$\nobject A $y$\nf : A -> B')[0]).toMatch(/duplicate label for object "A"/);
+  });
+
+  it('does not blame a character of the LaTeX on the name', () => {
+    // `*` is fine inside a label; the name itself is still checked.
+    expect(errors('ps : A -> B $\\pi^{*}$')).toEqual([]);
+    expect(errors('π* : A -> B $\\pi^{*}$')[0]).toMatch(/character "\*"/);
+  });
+});
+
+describe('category: glyph widths', () => {
+  const firstLine = (html: string) => html.match(/<line [^>]*>/)![0];
+  const x1 = (html: string) => Number(firstLine(html).match(/x1="([-\d.]+)"/)![1]);
+
+  it('starts an arrow further from a wide mathematical letter than from a Latin one', () => {
+    // 𝒩 (script, ~1 em) is wider than A (~0.7 em): the arrow leaving 𝒩𝒩
+    // starts further right than the one leaving AA.
+    expect(x1(renderCategory('f : 𝒩𝒩 -> B'))).toBeGreaterThan(x1(renderCategory('f : AA -> B')) + 3);
+  });
+});
