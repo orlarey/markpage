@@ -211,9 +211,11 @@ deliberate line break inside a paragraph use a trailing backslash `\`.
 
 ## Math (MathJax / LaTeX)
 
-Inline math between `$ … $`. Display math either between `$$ … $$`
-on its own paragraph, or inside a `math` fenced block (preferred —
-no requirement that the `$$` markers sit alone on their line):
+Inline math between `$ … $`. Display math between `$$ … $$` — on
+one line (`$$a + b$$` alone on its line) or with each `$$` on a line
+of its own —, or inside a `math` fenced block (preferred for long
+formulas). `$$ … $$` in the middle of a sentence is set in the line,
+in display style:
 
 ````
 Inline: $c = 1 / \sqrt{\mu_0 \varepsilon_0}$.

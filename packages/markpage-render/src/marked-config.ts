@@ -351,6 +351,10 @@ function cleanTocTitle(raw: string): string {
 // code spans or fenced code samples.
 const MATH_BLOCK_RE =
   /^\$\$[ \t]*\n([\S\s]+?)\n[ \t]*\$\$[ \t]*(?=\n|$)/;
+// The one-line form, `$$a \qquad b.$$` alone on its line: display math too,
+// as in Pandoc and most Markdown renderers. It used to fall through to the
+// inline rule, which took `$a \qquad b.$` and left a literal `$` on each side.
+const MATH_BLOCK_LINE_RE = /^\$\$(?![ \t]*\n)(?!\$)((?:\\.|[^$\n])+?)\$\$[ \t]*(?=\n|$)/;
 
 // Inline math: `$x$`. Pandoc-ish constraints to keep it from eating prose
 // dollars (prices, etc.):
@@ -361,6 +365,9 @@ const MATH_BLOCK_RE =
 // `\\.` lets users write `\$` inside the formula if they really need a
 // literal dollar sign.
 const MATH_INLINE_RE = /^\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$(?!\d)/;
+// `$$…$$` inside a line of text: display style, set in the line (a display
+// cannot open in the middle of a paragraph) — never two literal dollars.
+const MATH_INLINE_DISPLAY_RE = /^\$\$((?:\\.|[^$\n])+?)\$\$/;
 
 // Register all our custom extensions / hooks / renderer overrides in
 // one `marked.use({...})` block — this is the side effect of importing
@@ -714,12 +721,15 @@ marked.use({
         // Position of `$$` at the start of input or right after a
         // newline, optionally followed by trailing spaces/tabs before
         // the line break. Ignores `$$` mid-line (inside code spans).
-        if (/^\$\$[ \t]*\n/.test(src)) return 0;
+        if (/^\$\$[ \t]*\n/.test(src) || MATH_BLOCK_LINE_RE.test(src)) return 0;
         const m = /\n\$\$[ \t]*\n/.exec(src);
-        return m === null ? undefined : m.index + 1;
+        // The one-line form, at the start of a later line.
+        const lines = /\n(?=\$\$(?![ \t]*\n)(?!\$)(?:\\.|[^$\n])+?\$\$[ \t]*(?:\n|$))/.exec(src);
+        const at = [m, lines].filter((x): x is RegExpExecArray => x !== null).map((x) => x.index + 1);
+        return at.length === 0 ? undefined : Math.min(...at);
       },
       tokenizer(src: string) {
-        const match = MATH_BLOCK_RE.exec(src);
+        const match = MATH_BLOCK_RE.exec(src) ?? MATH_BLOCK_LINE_RE.exec(src);
         if (!match) return undefined;
         const token: MathBlockToken = {
           type: 'mathBlock',
@@ -1141,10 +1151,12 @@ marked.use({
         return idx === -1 ? undefined : idx;
       },
       tokenizer(src: string) {
-        const match = MATH_INLINE_RE.exec(src);
+        const display = MATH_INLINE_DISPLAY_RE.exec(src);
+        const match = display ?? MATH_INLINE_RE.exec(src);
         if (!match) return undefined;
-        const text = (match[1] ?? '').trim();
-        if (text === '') return undefined;
+        const body = (match[1] ?? '').trim();
+        if (body === '') return undefined;
+        const text = display ? `\\displaystyle ${body}` : body;
         const token: MathInlineToken = {
           type: 'mathInline',
           raw: match[0],

@@ -310,3 +310,35 @@ describe('paginationCss — the shared fragmentation policy', () => {
     );
   });
 });
+
+describe('display math written on one line', () => {
+  /** Text outside the math placeholders: no literal dollar may be left. */
+  const textOutsideMath = (html: string) => html.replace(/<span class="math-inline"[^>]*><\/span>|<div class="math-block[^"]*"[^>]*>[\s\S]*?<\/div>/g, '').replace(/<[^>]+>/g, '');
+
+  it('takes `$$…$$` alone on its line as display math, as the two-line form', () => {
+    // Reported: "$a  b.$" — the inline rule took `$a \qquad b.$` and left
+    // a dollar on each side.
+    const html = renderMarkpageMarkdown('Texte.\n\n$$a \\qquad b.$$\n\nSuite.');
+    expect(html).toMatch(/class="math-block[^"]*"[^>]*data-math="a \\qquad b\."/);
+    expect(textOutsideMath(html)).not.toContain('$');
+  });
+
+  it('also right after a line of text, and with trailing spaces', () => {
+    const html = renderMarkpageMarkdown('Soit\n$$x = y$$   \ndonc.');
+    expect(html).toMatch(/class="math-block/);
+    expect(textOutsideMath(html)).not.toContain('$');
+  });
+
+  it('sets `$$…$$` inside a sentence in display style, with no literal dollar', () => {
+    const html = renderMarkpageMarkdown('On a $$\\sum_i x_i$$ ici.');
+    expect(html).toMatch(/class="math-inline" data-math="\\displaystyle \\sum_i x_i"/);
+    expect(textOutsideMath(html)).not.toContain('$');
+  });
+
+  it('leaves the two-line form, inline math and code as they were', () => {
+    expect(renderMarkpageMarkdown('$$\na\n$$')).toMatch(/class="math-block/);
+    expect(renderMarkpageMarkdown('un $x$ seul')).toMatch(/class="math-inline" data-math="x"/);
+    expect(renderMarkpageMarkdown('du code `$$a$$`')).toMatch(/<code>\$\$a\$\$<\/code>/);
+    expect(renderMarkpageMarkdown('Coût $5 ou $7.')).not.toContain('math-inline');
+  });
+});
