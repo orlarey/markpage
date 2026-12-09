@@ -42,7 +42,8 @@ const USAGE = `markpage — render a markpage Markdown document
                 the pages against the continuous view, word by word and block
                 by block, notes and formulas counted, no text a line or more
                 outside the text area, no page left mostly empty before more
-                text. Exit code 1 on any defect.
+                text, no caption carried away from its figure. Exit code 1
+                on any defect.
   guide         the authoring guide (AI-AUTHORING.md) of this version: alone,
                 the list of its sections; with words, the sections they name
                 (\`markpage guide ebnf\`, \`markpage guide toc\`); --all, the
@@ -290,6 +291,7 @@ const FINDINGS = [
   ['math', 'formules en trop ou en moins'],
   ['overflow', "texte hors de la zone d'au moins une ligne"],
   ['sparse', 'page presque vide avant la suite'],
+  ['captions', 'légende séparée de sa figure'],
   ['errors', 'erreur de rendu'],
 ];
 

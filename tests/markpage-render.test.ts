@@ -260,7 +260,10 @@ describe('paginationCss — the shared fragmentation policy', () => {
   it('keeps atomic and boxed blocks whole', () => {
     expect(css).toContain('.mp-atomic { break-inside: avoid; }');
     expect(css).toContain('.mp-atomic .block-rigid { break-inside: auto; }');
-    expect(css).toContain('.columns-block, figure.captioned { break-inside: auto; }');
+    // A captioned figure holding an atomic object stays atomic: the rule
+    // that lets captioned tables and listings break must not reach it.
+    expect(css).toContain('.columns-block, figure.captioned:not(.mp-atomic) { break-inside: auto; }');
+    expect(css).toContain('figure.captioned > figcaption { break-before: avoid; }');
     expect(css).toContain('.mp-atomic-page {');
     expect(css).toContain('break-before: page;');
     expect(css).toContain('break-after: page;');

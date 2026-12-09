@@ -40,7 +40,17 @@ export function paginationCss(): string {
     /* Only the promoted outer boundary is atomic. Renderer markers nested in
        a caption wrapper must not create a second avoid context. */
     .mp-atomic .block-rigid { break-inside: auto; }
-    .columns-block, figure.captioned { break-inside: auto; }
+    /* A captioned figure is atomic when it holds an atomic object (a
+       diagram, an image): .mp-atomic is put on the figure itself. The rule
+       letting captioned blocks break — a long table, a listing — must not
+       reach those: as figure.captioned, it is more specific than
+       .mp-atomic and used to win, so a diagram could be left at a page foot
+       and its caption carried alone to the top of the next page. */
+    .columns-block, figure.captioned:not(.mp-atomic) { break-inside: auto; }
+    /* A caption follows its content, never alone at the top of a page: a
+       breakable captioned table or listing keeps at least its last part
+       with it. */
+    figure.captioned > figcaption { break-before: avoid; }
     /* A severely oversized atomic gets a dedicated full text-height page.
        Its absolutely positioned child may borrow the physical margins while
        the wrapper remains a perfectly placeable page-sized flow box. */

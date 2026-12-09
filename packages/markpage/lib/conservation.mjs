@@ -36,6 +36,7 @@
  * @property {string[]} overflow   text a whole line or more outside the text area
  * @property {string[]} nearOverflow text half a line to a line outside it (warning)
  * @property {string[]} sparse     pages left mostly empty before more text
+ * @property {string[]} captions   captions laid on a page without their figure
  */
 
 // Generated content is excluded on both sides: the continuous view's innerText
@@ -257,6 +258,20 @@ export async function paginatedFacts(page) {
           sparse.push(`page ${i + 1} remplie à ${Math.round(fill * 100)} %`);
         }
       });
+      // A caption laid without its figure: a page whose fragment of a
+      // captioned figure holds the caption and nothing else. Vivliostyle
+      // fragments the <figure>; the fragment on the next page then has the
+      // figcaption as its only child with any height.
+      const captions = [];
+      pages.forEach((pg, i) => {
+        for (const fig of area(pg).querySelectorAll('figure.captioned')) {
+          const cap = fig.querySelector(':scope > figcaption');
+          const capText = (cap?.textContent ?? '').replace(/\s+/g, ' ').trim();
+          if (!cap || capText === '') continue;
+          const content = [...fig.children].filter((c) => c !== cap && c.getBoundingClientRect().height > 1);
+          if (content.length === 0) captions.push(`page ${i + 1} : ${capText.slice(0, 60)}`);
+        }
+      });
       // Formulas are atomic (never fragmented): count the page copies, one per
       // source formula — a formula on two pages would be a duplicate.
       const math = pages.reduce(
@@ -265,7 +280,7 @@ export async function paginatedFacts(page) {
       );
       // Pages are joined with a mark so a word cut across a page boundary can
       // be told apart from one cut at a real hyphen (see conservation()).
-      return { pages: pages.length, text, notes: noteTexts, math, duplicated, overflow, nearOverflow, sparse };
+      return { pages: pages.length, text, notes: noteTexts, math, duplicated, overflow, nearOverflow, sparse, captions };
     },
     [EXCLUDED, NOTES, NOTE_ITEMS, MATH],
   );
@@ -298,5 +313,6 @@ export function conservation(cont, pag) {
     overflow: pag.overflow,
     nearOverflow: pag.nearOverflow,
     sparse: pag.sparse,
+    captions: pag.captions ?? [],
   };
 }

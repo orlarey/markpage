@@ -150,6 +150,13 @@ const SHIFTS = [0, 3, 7, 11, 16, 22];
 
 const cases: { name: string; markdown: () => string }[] = [
   ...REFERENCE.map((f) => ({ name: f, markdown: () => readFileSync(join(process.cwd(), f), 'utf8') })),
+  // Eight captioned category diagrams: the caption of the third ("Égaliseur")
+  // was carried alone to the top of page 3, its diagram left at the foot of
+  // page 2 (figure.captioned { break-inside: auto } beat .mp-atomic).
+  {
+    name: 'captioned category figures',
+    markdown: () => readFileSync(join(process.cwd(), 'e2e/fixtures/category-captions.md'), 'utf8'),
+  },
   { name: 'ebnf block between two sections', markdown: () => EBNF_NOTE },
   // The same note with a grammar of twenty productions: it flows over pages.
   {
@@ -209,6 +216,7 @@ for (const c of cases) for (const scale of SCALES) {
       notes: [],
       math: [],
       sparse: [],
+      captions: [],
       duplicated: [],
       overflow: [],
     });

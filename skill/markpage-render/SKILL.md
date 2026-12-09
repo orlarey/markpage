@@ -44,7 +44,7 @@ sommaire vide
 
 Les défauts **de la mise en page**, à signaler tels quels à l'utilisateur :
 
-texte perdu, texte ajouté ou doublé, bloc posé deux fois, notes différentes, formules en trop ou en moins, texte hors de la zone, page presque vide avant la suite
+texte perdu, texte ajouté ou doublé, bloc posé deux fois, notes différentes, formules en trop ou en moins, texte hors de la zone, page presque vide avant la suite, légende séparée de sa figure
 :   La pagination a perdu, répété ou mal placé du contenu. Ce n'est pas une
     faute du document : ne pas réécrire le texte pour masquer le défaut.
     Rapporter la ligne du rapport (elle cite le passage et la page).
