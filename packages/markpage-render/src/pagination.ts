@@ -115,6 +115,14 @@ export function paginationCss(): string {
        inline code (.mp-code) — fitWideTables marks them before
        measuring, so the zoom it picks already accounts for it. */
     td, th { hyphens: manual; -webkit-hyphens: manual; }
+    /* …except a header word wider than its whole column (fitWideTables marks
+       it .mp-hyph): left whole, it alone would widen the column. Long words
+       only, cut at least four letters from each end. */
+    th.mp-hyph {
+      hyphens: auto;
+      -webkit-hyphens: auto;
+      hyphenate-limit-chars: 10 4 4;
+    }
     td.mp-num, td.mp-code { white-space: nowrap; }
     /* No single dangling first/last line of a paragraph or list item. */
     p, li { orphans: 3; widows: 3; }

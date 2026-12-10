@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MIN_TABLE_SCALE,
+  columnBounds,
   comfortableTableWidth,
+  headerBoundColumns,
+  planColumnWidths,
   isCodeCell,
   isNumericCell,
   tableBleedPerSideMm,
@@ -67,6 +70,92 @@ describe('comfortableTableWidth', () => {
     // The "partie / fichier" case: wide on one line, fine once wrapped.
     const comfortable = comfortableTableWidth([420, 980], [110, 330], 156);
     expect(tableFitScale(comfortable, 610)).toBe(1);
+  });
+});
+
+describe('headerBoundColumns', () => {
+  it('flags a column whose longest word is wider than its whole body', () => {
+    // "calculabilité" (90 px) over `kComp` (48 px); "Constructeur" over
+    // `hslider`, `vslider`, `nentry` (155 px) is narrower than its body.
+    expect(headerBoundColumns([96, 90, 92], [155, 48, 48], 16)).toEqual([1, 2]);
+  });
+
+  it('leaves a header within the slack of its body', () => {
+    // "booléen" (58 px) over `kNum` (48 px): not worth a hyphen.
+    expect(headerBoundColumns([58], [48], 16)).toEqual([]);
+  });
+
+  it('leaves a column whose body holds the longest word', () => {
+    expect(headerBoundColumns([120], [300], 16)).toEqual([]);
+  });
+});
+
+describe('columnBounds', () => {
+  const PAD = 20;
+
+  it('sizes a column of numbers by its body, its header on two lines', () => {
+    // "mêmes instructions, autre ordre" (192 px with padding) over "33" (40).
+    const { floor, natural } = columnBounds([100], [40], [192], PAD);
+    expect(floor).toEqual([100]);
+    expect(natural).toEqual([PAD + (192 - PAD) / 2]);
+  });
+
+  it('keeps a prose column at its body width', () => {
+    const { natural } = columnBounds([90], [400], [400], PAD);
+    expect(natural).toEqual([400]);
+  });
+
+  it('keeps 60 % of a hyphenated header word: two pieces, not three', () => {
+    // "calculabilité": 110 px whole, 50 px once hyphenated.
+    const { floor } = columnBounds([50], [48], [110], PAD, [110]);
+    expect(floor[0]).toBeCloseTo(PAD + 0.6 * 90);
+  });
+
+  it('never exceeds the natural width with the header on one line', () => {
+    const { natural } = columnBounds([30], [30], [60], PAD);
+    expect(natural[0]).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('planColumnWidths', () => {
+  const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
+  const bounds = { floor: [100, 60, 60], natural: [300, 100, 80] };
+  const max = [300, 200, 160];
+  const min = [80, 50, 40];
+
+  it('fills the width exactly', () => {
+    for (const total of [170, 200, 300, 480, 600]) {
+      expect(sum(planColumnWidths(min, bounds, max, total))).toBeCloseTo(total);
+    }
+  });
+
+  it('stops at the longest words when even they do not fit', () => {
+    expect(planColumnWidths(min, bounds, max, 150)).toEqual(min);
+  });
+
+  it('spreads like the browser between floor and natural width', () => {
+    // 380 px: 160 above the floors, out of 260 between floor and natural.
+    const w = planColumnWidths(min, bounds, max, 380);
+    const t = 160 / 260;
+    expect(w[0]).toBeCloseTo(100 + 200 * t);
+    expect(w[1]).toBeCloseTo(60 + 40 * t);
+    expect(w[2]).toBeCloseTo(60 + 20 * t);
+  });
+
+  it('gives the room past the natural widths to the headers', () => {
+    // 600 px: 120 past the natural widths, wanted by columns 2 and 3 only.
+    const w = planColumnWidths(min, bounds, max, 600);
+    expect(w[0]).toBeCloseTo(300);
+    expect(w[1]! - 100).toBeCloseTo((120 * 100) / 180);
+    expect(w[2]! - 80).toBeCloseTo((120 * 80) / 180);
+  });
+
+  it('goes below the floors, down to the longest words, only when it must', () => {
+    const w = planColumnWidths(min, bounds, max, 200);
+    w.forEach((x, j) => {
+      expect(x).toBeGreaterThanOrEqual(min[j]! - 1e-9);
+      expect(x).toBeLessThanOrEqual(bounds.floor[j]! + 1e-9);
+    });
   });
 });
 
