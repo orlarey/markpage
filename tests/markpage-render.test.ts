@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { dataTableToMarkdown, renderMarkpageMarkdown, rewriteImageSrc, paginationCss } from '@orlarey/markpage-render';
+import {
+  bindHighPunctuation,
+  dataTableToMarkdown,
+  renderMarkpageMarkdown,
+  rewriteImageSrc,
+  paginationCss,
+} from '@orlarey/markpage-render';
 
 describe('renderMarkpageMarkdown — the package render entry', () => {
   it('applies markpage extensions (admonition callout)', () => {
@@ -340,5 +346,37 @@ describe('display math written on one line', () => {
     expect(renderMarkpageMarkdown('un $x$ seul')).toMatch(/class="math-inline" data-math="x"/);
     expect(renderMarkpageMarkdown('du code `$$a$$`')).toMatch(/<code>\$\$a\$\$<\/code>/);
     expect(renderMarkpageMarkdown('Coût $5 ou $7.')).not.toContain('math-inline');
+  });
+});
+
+describe('bindHighPunctuation — no line break before : ; ! ? »', () => {
+  const NB = ' ';
+
+  it('binds the space before high punctuation and after «', () => {
+    expect(bindHighPunctuation('trois cas :')).toBe(`trois cas${NB}:`);
+    expect(bindHighPunctuation('a ; b ! c ?')).toBe(`a${NB}; b${NB}! c${NB}?`);
+    expect(bindHighPunctuation('« oui »')).toBe(`«${NB}oui${NB}»`);
+  });
+
+  it('leaves punctuation without a space alone', () => {
+    expect(bindHighPunctuation('ratio: 2, https://x.org/a?b')).toBe('ratio: 2, https://x.org/a?b');
+  });
+
+  it('applies to rendered prose, not to code spans', () => {
+    const html = renderMarkpageMarkdown('Les **trois** cas : `a : b` et « c ».');
+    expect(html).toContain(`cas${NB}:`);
+    expect(html).toContain('<code>a : b</code>');
+    expect(html).toContain(`«${NB}c${NB}»`);
+  });
+
+  it('binds the punctuation of a definition list too', () => {
+    const html = renderMarkpageMarkdown('Terme\n:   la définition, en deux points :\n');
+    expect(html).toContain(`points${NB}:`);
+  });
+
+  it('binds a sign that follows bold text or a code span', () => {
+    const html = renderMarkpageMarkdown('Voici **le cas** : puis `x` ;');
+    expect(html).toContain(`</strong>${NB}:`);
+    expect(html).toContain(`</code>${NB};`);
   });
 });

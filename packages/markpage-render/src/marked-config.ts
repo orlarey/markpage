@@ -369,6 +369,24 @@ const MATH_INLINE_RE = /^\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$(?!\d)/;
 // cannot open in the middle of a paragraph) — never two literal dollars.
 const MATH_INLINE_DISPLAY_RE = /^\$\$((?:\\.|[^$\n])+?)\$\$/;
 
+/**
+ * Purpose: Keep French high punctuation on the line of the word it follows.
+ * How: The space typed before `:` `;` `!` `?` `»`, and after `«`, becomes a
+ *   no-break space (U+00A0, the same width, still stretched by justification).
+ *   An ordinary space there is a line-break opportunity: the colon that opens
+ *   an enumeration ended up alone at the head of the next line (103 of them
+ *   over the faust-migration notes). Applies to inline text only — code
+ *   spans, math and raw HTML are other tokens — and to every language: a
+ *   space before these signs is a French habit, and wherever else it occurs
+ *   ("x : T") breaking before the sign is no better.
+ */
+export function bindHighPunctuation(text: string): string {
+  // A text token may start with the space: the word before it is bold, a
+  // code span or a link, another token.
+  return text.replace(/[ \t]+(?=[:;!?»])/g, '\u00A0').replace(/«[ \t]+/g, '«\u00A0');
+}
+
+
 // Register all our custom extensions / hooks / renderer overrides in
 // one `marked.use({...})` block — this is the side effect of importing
 // this module.
@@ -380,6 +398,14 @@ marked.use({
   // (renderMathBlocks → MathJax → SVG) handles them uniformly.
   // Other languages fall through to the default fenced-code renderer.
   renderer: {
+    // Inline text: a space before high punctuation is a no-break space. In
+    // the renderer, not walkTokens: extensions keep their inline tokens in
+    // fields of their own (a definition list's termTokens / defsTokens),
+    // which walkTokens does not visit.
+    text(token) {
+      if ('tokens' in token && token.tokens) return this.parser.parseInline(token.tokens);
+      return bindHighPunctuation(token.text);
+    },
     // Security policy: raw HTML in the markdown source is out of scope
     // (SPEC). marked passes inline / block HTML tokens through by
     // default — which would let any `<script>`, `<iframe>`, or

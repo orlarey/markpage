@@ -17,7 +17,7 @@ import './marked-config';
 
 // CSV / TSV → the equivalent Markdown pipe table (one table rendering for all
 // three input forms; the LaTeX export uses it too).
-export { dataTableToMarkdown } from './marked-config';
+export { bindHighPunctuation, dataTableToMarkdown } from './marked-config';
 
 // The public render entry + the image-resolution seam.
 export {
