@@ -21,11 +21,12 @@ language: fr
   - **Le nom qualifié** — le magasin, le style, et la version s'il le faut.
   - **La résolution** — de la valeur de document-style au style appliqué.
   - **La version** — suivre le magasin, ou figer une étiquette.
-- **Lire** — sans compte pour un magasin public, avec un cache, hors ligne ensuite.
+- **Lire** — un magasin privé avec un jeton en lecture, un magasin public sans compte, puis hors ligne.
 - **Dans l'application, l'extension et le CLI** — ce que voit chacun.
 - **Publier** — à la main et par le CLI d'abord, depuis l'atelier ensuite.
 - **Sécurité** — un style est une donnée, validée avant usage.
 - **Limites** — ce que GitHub impose.
+- **Un cas : l'association ASSA-AZEKKA** — un magasin privé pour le papier à en-tête, les devis, les factures et les rapports.
 - **Décisions et points ouverts**
 - **Phases**
 :::
@@ -299,6 +300,10 @@ Un magasin publie ses versions par étiquettes (`v1`, `v2`…). Le menu Style si
 
 # Lire
 
+**Public ou privé.** Un magasin peut être public ou privé, mais **le magasin d'une organisation est privé par défaut**. Son contenu n'est pas secret au sens strict (le SIRET est public, le logo figure sur chaque courrier), mais un magasin public donnerait à quiconque, avec le même outil et en quelques minutes, le moyen de produire un courrier ou une facture indiscernable des vrais : le style exact, les polices, les modèles avec leurs mentions, le logo en fichier source. Le dépôt privé ne rend pas la contrefaçon impossible (un PDF reçu montre la mise en page et contient le logo) ; il cesse de la faciliter. Ce qu'on diffuse, ce sont des PDF. Un magasin public reste le bon choix pour des styles qu'on veut partager : ceux d'un designer, d'une communauté, les styles intégrés.
+
+**Un magasin privé** se lit par l'API de GitHub (`GET /repos/<dépôt>/contents/<chemin>` et l'arborescence), avec un **jeton en lecture seule** propre à ce magasin (section *Sécurité*). Avec un jeton, l'API accorde 5 000 requêtes par heure, ce qui suffit largement, et l'index évite de les dépenser.
+
 Lire un magasin public ne demande **aucun compte** :
 
 1. `https://raw.githubusercontent.com/<propriétaire>/<dépôt>/<ref>/markpage-store.json` : le manifeste (`HEAD` pour la branche par défaut) ;
@@ -308,8 +313,6 @@ Lire un magasin public ne demande **aucun compte** :
 `raw.githubusercontent.com` accepte les requêtes d'une autre origine (CORS) et n'est pas soumis à la limite de l'API (60 requêtes par heure sans compte). Il garde les fichiers en cache quelques minutes : une publication se voit avec ce retard.
 
 **L'arborescence**, en un appel (`GET /repos/<dépôt>/git/trees/<ref>?recursive=1`), donne les fichiers et leurs empreintes : markpage garde les entrées de l'index dont le fichier n'a pas changé, lit les autres, et refait l'index s'il manque. Un magasin peut donc être tenu sans aucun outil markpage. Si l'API ne répond pas, l'index sert seul. Résoudre une étiquette en commit demande aussi l'API (`GET /repos/<dépôt>/commits/<ref>`).
-
-**Un magasin privé** se lit avec un jeton de son propriétaire, par l'API (`GET /repos/<dépôt>/contents/<chemin>`) : c'est le cas d'une entreprise qui ne veut pas publier son identité visuelle (section *Sécurité*).
 
 **Le cache.** Ce qui est lu se garde par empreinte : dans l'application, dans IndexedDB ; dans l'extension, dans son stockage global ; dans le CLI, sous `~/.cache/markpage/stores/<propriétaire>/<dépôt>/`. Un style figé ne se relit jamais ; un magasin déjà parcouru reste consultable hors ligne.
 
@@ -323,8 +326,9 @@ CLI	l'option --store propriétaire/dépôt, répétable, ou la variable MARKPAGE
 ```
 
 - **Les styles intégrés** apparaissent dans tous les clients comme le premier magasin, sans qu'on le suive : on ne peut pas le retirer.
-- **Un lien de partage** de markpage.org peut nommer un magasin à suivre (`?store=acme-sa/styles`) : c'est ainsi qu'une entreprise diffuse son identité à ses employés, en un clic.
-- **Le CLI en intégration continue** lit un magasin privé avec la variable `GITHUB_TOKEN` (ou `MARKPAGE_GITHUB_TOKEN`), et n'envoie ce jeton qu'à `api.github.com`.
+- **Un lien de partage** de markpage.org peut nommer un magasin à suivre (`?store=acme-sa/styles`). Pour un magasin privé, le lien ouvre la demande du jeton ; **le jeton ne figure jamais dans le lien**, qui resterait dans l'historique du navigateur et dans les messages où on l'a collé.
+- **Un jeton par magasin.** Le jeton d'un magasin privé est rangé avec lui (*Magasins de styles… ▸ Jeton*), à côté du jeton de la synchronisation des documents, qui est distinct ; dans l'extension, dans son stockage de secrets ; dans le CLI, dans la variable `MARKPAGE_STORE_TOKEN` (ou `MARKPAGE_STORE_TOKEN_<PROPRIÉTAIRE>_<DÉPÔT>` s'il y en a plusieurs).
+- **Le CLI en intégration continue** lit un magasin privé avec la même variable, et n'envoie ce jeton qu'à `api.github.com`.
 - **`AI-AUTHORING.md`** change en conséquence : un document partagé nomme un style intégré **ou un style de magasin par son nom qualifié**.
 
 # Publier
@@ -354,7 +358,15 @@ CLI	l'option --store propriétaire/dépôt, répétable, ou la variable MARKPAGE
 
 **La vie privée.** Ouvrir un document qui nomme un magasin non suivi fait une requête à GitHub, qui apprend l'adresse IP du lecteur et le magasin employé : d'où la permission demandée une fois par magasin dans l'application, et `--offline` dans le CLI.
 
-**Le jeton.** Il ne donne accès qu'au dépôt du magasin et expire ; il est gardé dans le stockage de l'origine `markpage.org`, avec ceux de la synchronisation, et ne part que vers `api.github.com`. Pour lire un magasin privé, un jeton en *Contents : lecture* suffit : une entreprise le donne à ses employés sans leur donner le droit d'écrire.
+**Le jeton de lecture.** Pour lire un magasin privé, il faut un jeton GitHub à droits limités (*fine-grained personal access token*) :
+
+- **un seul dépôt**, le magasin, et la seule permission *Contents : lecture* : s'il fuit, il ne permet que de lire les modèles, ni d'écrire, ni de voir les autres dépôts de l'organisation ;
+- **créé par un compte administrateur de l'organisation**, de préférence un compte dédié plutôt que celui d'une personne qui partira : un jeton appartient à un compte, pas à l'organisation, et meurt avec l'accès de ce compte ; selon ses réglages, l'organisation doit autoriser, voire approuver, ce type de jeton ;
+- **commun aux postes** de l'organisation : c'est un secret partagé, qu'on donne de la main à la main (un gestionnaire de mots de passe, pas un courriel) ; le révoquer coupe tous les postes d'un coup, et on en distribue un nouveau ;
+- **il expire** : markpage avertit un mois avant l'échéance (l'API rend la date d'expiration dans l'en-tête `github-authentication-token-expiration`), pour qu'on le renouvelle à temps ;
+- il est gardé sur le poste (stockage de l'origine `markpage.org`, stockage de secrets de VS Code, variable d'environnement du CLI) et ne part que vers `api.github.com`.
+
+Écrire dans le magasin demande un autre jeton, *Contents : lecture et écriture*, que seule la personne qui tient l'identité visuelle possède (section *Publier*).
 
 # Limites
 
@@ -363,6 +375,54 @@ CLI	l'option --store propriétaire/dépôt, répétable, ou la variable MARKPAGE
 - **Le cache de `raw.githubusercontent.com`** : quelques minutes de retard pour voir une publication.
 - **Un magasin privé demande un jeton sur chaque appareil**, et dans chaque intégration continue qui rend les documents.
 - **La taille** : un style pèse quelques kilo-octets, une vignette quelques dizaines, une police une centaine ; GitHub déconseille les fichiers de plus de 50 Mo.
+
+# Un cas : l'association ASSA-AZEKKA
+
+L'association a besoin d'un papier à en-tête, de devis, de factures et de rapports d'activité, à son logo, avec son SIRET et ses mentions. Une personne (la secrétaire, ou un bénévole graphiste) tient l'identité visuelle ; une dizaine de postes produisent des documents.
+
+**Deux dépôts privés**, dans l'organisation GitHub de l'association, aux droits distincts :
+
+```tsv
+Dépôt	Contenu	Qui écrit	Qui lit
+assa-azekka/modeles	le magasin : styles, modèles, logo, polices	la personne qui tient l'identité visuelle	tous les postes, par le jeton de lecture
+assa-azekka/documents	les courriers, devis, factures et rapports émis	le bureau, le trésorier	les mêmes, par la synchronisation des documents (GITHUB-SYNC-SPEC)
+```
+
+Les documents émis sont confidentiels et se conservent (dix ans pour une facture) : ils n'ont rien à faire dans le magasin, que tous les postes lisent.
+
+**Le magasin.**
+
+```tree
+modeles/
+  markpage-store.json
+  index.json
+  styles/
+    lettre-a4/ — le papier à en-tête
+    facture-a4/ — devis et factures
+    rapport-a4/ — les rapports d'activité
+  templates/
+    lettre/lettre.md — expéditeur, logo, signature
+    devis/devis.md — les prestations, la validité
+    facture/facture.md — le numéro, les mentions légales
+    rapport-activite/rapport-activite.md
+  assets/
+    logo.svg
+    signature-presidence.png
+```
+
+Le SIRET, l'adresse du siège et les mentions légales (dont « TVA non applicable, art. 293 B du CGI ») sont dans le texte des modèles, à côté du logo : on les change en un endroit.
+
+**Équiper un poste**, une fois :
+
+1. ouvrir `markpage.org/?store=assa-azekka/modeles` ;
+2. coller le jeton de lecture, reçu par le gestionnaire de mots de passe de l'association ;
+3. le menu Style montre les styles de l'association, *Nouveau document ▸ Depuis un modèle…* ses modèles.
+
+**Faire un courrier** : *Depuis un modèle ▸ Lettre*. Le document créé nomme `assa-azekka/modeles/lettre-a4@v2` ; on écrit, on exporte le PDF, on l'envoie. Le `.md` se range dans `assa-azekka/documents`.
+
+**Changer d'adresse ou de logo** : la personne qui tient l'identité met à jour les modèles et les ressources, passe `markpage store check`, pousse, et pose l'étiquette `v3`. Les nouveaux documents ont la nouvelle adresse ; les courriers déjà écrits gardent celle de leur date, avec le style de leur date.
+
+**Quand un bénévole part** : on retire son accès à `assa-azekka/documents` ; si le jeton de lecture a pu sortir avec lui, on le révoque et on en distribue un nouveau aux postes.
 
 # Décisions et points ouverts
 
@@ -377,7 +437,10 @@ Le style d'un modèle	toujours figé par une étiquette	un document créé depui
 Désigner un style dans un document	le nom qualifié propriétaire/dépôt/clé[@ref], dans document-style	un nom suffit à retrouver le style partout ; les noms courts restent valides
 La version	sans @ref, le magasin est suivi ; avec une étiquette ou un commit, le style est figé et gardé	une correction atteint les documents courants ; un document archivé se rend à l'identique
 Les styles intégrés	le premier magasin, épinglé par chaque version de markpage, jamais masqué par un autre magasin	un seul mécanisme ; note-a4 reste note-a4
-Lire	sans compte par raw.githubusercontent.com ; l'index vérifié par l'empreinte git de chaque fichier	pas de limite d'API pour lire ; un magasin peut être tenu à la main
+Public ou privé	le magasin d'une organisation est privé ; un magasin de styles à partager est public	ne pas fournir le moyen de contrefaire ses courriers et ses factures ; on diffuse des PDF
+Lire un magasin privé	par l'API, avec un jeton commun aux postes, limité au dépôt du magasin et à la lecture	un seul secret à distribuer et à révoquer ; s'il fuit, il ne permet que de lire
+Lire un magasin public	sans compte par raw.githubusercontent.com ; l'index vérifié par l'empreinte git de chaque fichier	pas de limite d'API pour lire ; un magasin peut être tenu à la main
+Les documents émis	dans un autre dépôt, par la synchronisation des documents	confidentiels et conservés ; droits distincts de ceux du magasin
 Publier	à la main et par markpage store build, d'abord ; depuis l'atelier en un commit, ensuite	utile dès la première phase, sans écrire de code de publication
 ```
 
@@ -389,6 +452,8 @@ Points ouverts :
 - **Le document témoin des vignettes** : un texte fixe, le même pour tous les styles d'une famille, ou un témoin fourni par le magasin.
 - **Le propriétaire du magasin des styles intégrés** : `orlarey/markpage-styles`, ou une organisation (GRAME).
 - **Un autre hôte que GitHub**, et la forme d'adresse qu'il demanderait.
+- **Signer les PDF.** Le dépôt privé ne fait que gêner la contrefaçon ; la seule preuve qu'une facture vient bien de l'association est une signature électronique du PDF (PAdES), que le destinataire vérifie. markpage ne sait pas signer ; le CLI le pourrait, avec un certificat de l'organisation.
+- **Devis et factures calculés.** Un modèle donne la mise en page et les mentions ; il ne calcule pas les totaux (quantité × prix, total, acompte) et ne tient pas la numérotation continue que la loi exige. Des tableaux calculés dans markpage, et un registre des numéros dans le dépôt des documents, sont un autre chantier, hors du magasin.
 
 # Phases
 
@@ -396,9 +461,9 @@ Chaque phase est utile seule.
 
 ```tsv
 Phase	Contenu	Ce qu'on peut faire ensuite
-1. Lire	le manifeste, l'index et sa vérification ; le nom qualifié et la résolution asynchrone, dans l'application, l'extension et le CLI ; le cache ; suivre un magasin public ; la galerie du menu Style ; la validation des styles ; le dépôt modèle markpage-store-template ; markpage store build et store check	un designer publie des styles à la main ; une entreprise les suit ; ses documents se rendent partout
+1. Lire	le manifeste, l'index et sa vérification ; le nom qualifié et la résolution asynchrone, dans l'application, l'extension et le CLI ; le cache ; suivre un magasin public ou privé, avec le jeton de lecture et l'avertissement d'expiration ; la galerie du menu Style ; la validation des styles ; le dépôt modèle markpage-store-template ; markpage store build et store check	un designer publie des styles à la main ; une organisation les suit, depuis un dépôt privé ; ses documents se rendent sur ses postes
 2. Modèles et polices	les modèles et leurs ressources ; Nouveau document depuis un modèle, dans les trois clients ; les polices déclarées par le magasin ; le lien ?store=	une entreprise diffuse son papier à en-tête, ses factures et ses polices
-3. Versions	les étiquettes et @ref ; le signal d'une version plus récente ; la provenance dans le PDF et dans check ; les magasins privés avec un jeton de lecture	les documents archivés se rendent à l'identique ; une identité visuelle peut rester privée
+3. Versions	les étiquettes et @ref ; le signal d'une version plus récente ; la provenance dans le PDF et dans check	les documents archivés se rendent à l'identique
 4. Publier depuis l'atelier	le jeton en écriture ; Publier dans un magasin… en un commit ; l'étiquette proposée	le designer ne quitte plus markpage
 5. Les styles intégrés en magasin	orlarey/markpage-styles, épinglé et copié dans le site à la construction ; la suite livrée hors ligne	les styles intégrés évoluent sans nouvelle version de markpage
 6. Plus tard	la découverte par le topic markpage-styles ; un autre hôte que GitHub	—
