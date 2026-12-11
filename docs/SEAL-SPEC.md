@@ -3,41 +3,49 @@ title: Le sceau
 subtitle: Un code QR signé pour prouver qu'un document vient bien de son émetteur
 author: Yann Orlarey
 organization: EMERAUDE (GRAME/INRIA/INSA)
-date: 11 décembre 2026
+date: 12 décembre 2026
 document-style: article-a4
 language: fr
 ---
 
 ::: toc+
-- **Objet** — rendre vérifiable par n'importe qui, avec un téléphone, qu'une facture, un devis ou un reçu vient bien de son émetteur.
-- **Le principe** — l'émetteur signe les champs essentiels et l'empreinte du texte du PDF ; le code QR porte le tout ; la clé publique est sur son domaine.
-- **Ce qui est signé** — les champs affichés, l'empreinte du texte du PDF, l'extraction et la normalisation qui la définissent, et ce que chacun protège.
-- **Le format** — le contenu du code QR, la clé publiée, la révocation.
-- **Sceller** — dans le document, dans le CLI, dans l'application, dans une action GitHub.
-- **Vérifier** — au scan, et en déposant le PDF sur markpage.org.
+- **Objet** — rendre vérifiable, avec un téléphone, qu'une facture, un devis ou un reçu vient bien de son émetteur.
+- **Le principe** — l'émetteur signe des champs, un identifiant et l'empreinte des octets du PDF ; le code QR porte le tout ; la clé publique est sur son domaine.
+- **Ce qui est signé** — les champs, le type, l'identifiant, l'heure déclarée, l'empreinte.
+- **L'empreinte des octets** — un emplacement réservé dans le PDF, hors de l'empreinte, que le code QR vient remplir.
+- **Pourquoi pas l'empreinte du texte** — la version précédente de cette spécification, et les falsifications qui l'ont fait abandonner.
+- **Le format** — le contenu du code QR, le domaine, la clé publiée, la révocation, le registre.
+- **Sceller** — dans le document, dans le CLI, puis depuis une origine isolée ou une action GitHub.
+- **Vérifier** — en scannant depuis la page de markpage.org, et en y déposant le PDF.
+- **Le journal** — une trace publique, tenue par markpage.org, de ce que chaque émetteur a publié et quand.
 - **Ce que le sceau garantit, et ce qu'il ne garantit pas** — les risques restants.
-- **Le sceau et la signature PAdES** — deux outils pour deux besoins.
+- **Vie privée** — ce que voient markpage.org, l'émetteur et l'appareil du destinataire.
+- **Le sceau et la signature PAdES** — le même principe pour le fichier, deux usages.
 - **Décisions et points ouverts**
 - **Phases**
 :::
 
 # Objet
 
-Une petite organisation (l'association ASSA-AZEKKA de `STYLE-STORE-SPEC.md`) émet des courriers, des devis, des factures, des reçus fiscaux et des attestations. À l'heure de la contrefaçon facile, son destinataire doit pouvoir s'assurer qu'un document vient bien d'elle et n'a pas été modifié ; la fraude type est la vraie facture recopiée avec un autre IBAN.
+Une petite organisation (l'association ASSA-AZEKKA de `STYLE-STORE-SPEC.md`) émet des courriers, des devis, des factures, des reçus fiscaux et des attestations. Son destinataire doit pouvoir s'assurer qu'un document vient bien d'elle et n'a pas été modifié ; la fraude type est la vraie facture recopiée avec un autre IBAN.
 
-La signature PAdES d'un PDF répond à la question, mais elle demande un certificat payant d'une autorité reconnue, ne se vérifie guère qu'avec Acrobat Reader, et disparaît à l'impression. Cette spécification définit un mécanisme plus léger, inspiré du 2D-Doc français (le code-barres signé des avis d'imposition) : le **sceau**, un code QR signé, qu'on vérifie avec n'importe quel téléphone, y compris sur papier, et qui ne demande aucun certificat.
+La signature PAdES d'un PDF répond à la question, mais elle demande un certificat payant d'une autorité reconnue, ne se vérifie guère qu'avec Acrobat Reader, et disparaît à l'impression. Cette spécification définit un mécanisme plus léger, inspiré du 2D-Doc français : le **sceau**, un code QR signé, vérifiable avec un téléphone, y compris sur papier, sans certificat.
 
 Sceau
-:   Un code QR imprimé dans le document, qui porte des champs du document, l'empreinte de son texte, et la signature de l'émetteur sur l'ensemble.
+:   Un code QR imprimé dans le document. Il porte des champs du document, un identifiant, l'empreinte des octets du PDF, et la signature de l'émetteur sur l'ensemble.
 
 Émetteur
-:   Celui qui scelle, identifié par un **nom de domaine** qu'il contrôle (`assa-azekka.fr`) : c'est là qu'il publie sa clé publique.
+:   Celui qui scelle, identifié par un **nom de domaine** qu'il contrôle (`assa-azekka.fr`), où il publie sa clé publique.
 
 Champs
-:   Les données du document que le vérificateur affiche (le numéro, la date, le destinataire, le montant, l'IBAN), pour que le destinataire les compare à ce qu'il a sous les yeux.
+:   Les données du document que le vérificateur affiche (numéro, date, destinataire, montant, IBAN), pour que le destinataire les compare à ce qu'il a sous les yeux.
 
-Empreinte du texte
-:   Le SHA-256 du texte du PDF, extrait par un procédé standard et normalisé : quiconque a le PDF peut la recalculer, avec markpage ou avec des outils courants.
+Empreinte des octets
+:   Le SHA-256 du fichier PDF, à l'exception d'un emplacement réservé, de taille fixe, où le code QR est écrit après coup.
+
+::: note [Révision du 12 décembre 2026]
+La version du 11 décembre hachait le texte extrait du PDF. Une revue adverse a produit des factures et un reçu fiscal falsifiés, visiblement différents, dont l'empreinte du texte était celle de l'original. Cette version hache les octets du fichier ; la section *Pourquoi pas l'empreinte du texte* garde la trace de ces falsifications. La revue a aussi conduit à l'identifiant aléatoire, au format compact, à la validation stricte du domaine, à la vérification lancée depuis markpage.org, à l'isolement de la clé et au journal.
+:::
 
 # Le principe
 
@@ -48,119 +56,155 @@ sequenceDiagram
   participant R as Destinataire
   participant V as markpage.org/v
   E->>D: publie la clé publique (une fois)
-  E->>E: rend le PDF, hache son texte, signe, tamponne le code QR
+  E->>E: rend le PDF, hache ses octets, signe, écrit le code QR
   E->>R: envoie le PDF (ou le papier)
-  R->>V: scanne le code QR (les données restent dans le fragment #)
+  R->>V: ouvre markpage.org/v, scanne le code depuis la page
   V->>D: lit la clé publique
-  V->>R: « Facture 2026-042, 340,00 €, IBAN …, émise par assa-azekka.fr ✓ »
+  V->>R: émetteur assa-azekka.fr, facture 2026-042, 340,00 €, émise il y a 3 jours
   R->>V: dépose le PDF (facultatif)
-  V->>R: « le texte de ce PDF est celui qui a été scellé ✓ »
+  V->>R: ce fichier est exactement celui qui a été scellé
 ```
 
-1. **Une fois** : l'émetteur crée une paire de clés Ed25519. Il garde la clé privée et publie la clé publique sur son domaine, à une adresse convenue.
-2. **À chaque document** : markpage rend le PDF en réservant la place du code QR, extrait son texte et en calcule l'empreinte, lit les champs dans le front matter, signe l'ensemble, puis dessine le code QR à la place réservée.
-3. **À la vérification** : le téléphone ouvre l'adresse du code QR sur markpage.org ; la page lit la clé publique sur le domaine de l'émetteur, vérifie la signature dans le navigateur, et affiche les champs avec le domaine de l'émetteur. Le destinataire compare. S'il a le PDF, il le dépose sur la même page, qui recalcule l'empreinte de son texte : tout le texte du document est alors vérifié, pas seulement les champs.
+1. **Une fois** : l'émetteur crée une paire de clés Ed25519, garde la clé privée et publie la clé publique sur son domaine.
+2. **À chaque document** : markpage rend le PDF en y réservant un emplacement pour le code QR ; il hache le fichier hors de cet emplacement ; il signe l'empreinte avec les champs, le type, l'heure et un identifiant aléatoire ; puis il écrit le code QR dans l'emplacement.
+3. **Au scan** : le destinataire ouvre markpage.org/v et scanne le code depuis la page. Celle-ci lit la clé sur le domaine de l'émetteur, vérifie la signature, et affiche le domaine, puis les champs. Le destinataire compare. C'est la vérification possible sur papier.
+4. **Avec le PDF** : le destinataire dépose le fichier sur la même page, qui le hache et compare. Un octet changé, une annotation ajoutée, un réenregistrement : la vérification échoue. C'est la vérification complète.
 
-La confiance repose sur le **domaine** : est authentique ce qui est signé par la clé que publie `assa-azekka.fr`. Pas d'autorité de certification, pas de coût ; en contrepartie, le destinataire doit savoir quel est le vrai domaine de l'émetteur (section *Ce que le sceau garantit*).
+La confiance repose sur le **domaine** : est authentique ce qui est signé par la clé que publie `assa-azekka.fr`, et, à partir de la phase 2, que le journal de markpage.org a vu publier à temps (section *Le journal*).
 
 # Ce qui est signé
 
-**Les champs**, que le document déclare dans son front matter, sous la clé `seal`, dans l'ordre où le vérificateur les affiche. Les étiquettes sont libres, dans la langue du document ; c'est le modèle qui les fixe (un modèle de facture, de reçu fiscal, d'attestation) :
+```tsv
+Élément	Contenu	Rôle
+le type	facture, devis, reçu fiscal, attestation, courrier… (obligatoire)	une facture et un devis aux mêmes champs ne se confondent pas
+les champs	au plus 6 paires étiquette et valeur, déclarées par le document	ce que le destinataire compare, y compris sur papier
+l'identifiant	16 octets aléatoires, tirés au scellement	nomme ce sceau-là : registre, révocation, journal
+l'heure	l'heure du scellement, déclarée par l'émetteur	l'âge du document ; une heure déclarée, que le journal borne (phase 2)
+l'empreinte	SHA-256 des octets du PDF, hors de l'emplacement réservé	le fichier entier, avec le PDF en main
+```
+
+Le document déclare son type et ses champs dans le front matter ; c'est le modèle (facture, reçu fiscal, attestation) qui les fixe :
 
 ```yaml
 seal:
-  Facture: 2026-042
-  Date: 11 décembre 2026
-  Client: M. Jean Dupont
-  Montant: 340,00 €
-  IBAN: FR76 3000 4000 0312 3456 7890 143
+  type: facture
+  fields:
+    Facture: 2026-042
+    Date: 11 décembre 2026
+    Client: M. Jean Dupont
+    Montant: 340,00 €
+    IBAN: FR76 3000 4000 0312 3456 7890 143
 ```
 
-**L'empreinte du texte**, calculée sur le PDF lui-même :
+Les étiquettes ont au plus 16 caractères, les valeurs au plus 40 ; les unes et les autres ne contiennent que des lettres, des chiffres, des espaces et la ponctuation courante, sans caractère de contrôle, de mise en forme ou de sens d'écriture, sans emoji ni ✓. Un sceau qui sort de ces bornes est refusé au scellement et à la vérification : un faussaire ne peut pas écrire dans un champ un faux bandeau « authentique ».
 
-```math
-H(P) = \mathrm{SHA256}\left(\mathrm{tag} \parallel N(T(P))\right)
+Règle pour les modèles : **mettre dans les champs ce qu'on falsifie**. Pour une facture ou un devis, le numéro, le montant et l'IBAN ; pour un reçu fiscal, le donateur, le montant, l'année et l'article du CGI ; pour une attestation, la personne et l'objet.
+
+# L'empreinte des octets
+
+Le code QR fait partie du PDF ; l'empreinte ne peut donc pas porter sur tout le fichier. Comme pour une signature PAdES, on réserve dans le fichier un **emplacement** de taille fixe, exclu de l'empreinte, que le code QR vient remplir après la signature.
+
+```text
+ 0                     a                         b                    n
+ |   octets hachés     |  emplacement (L octets)  |   octets hachés    |
+ | … /MarkpageSeal [0 a b n−b] … stream           | endstream … %%EOF  |
 ```
 
-- $T(P)$ est le texte du PDF $P$, **extrait dans l'ordre où il est écrit** dans le PDF, page après page : c'est ce que donnent `pdftotext -raw` (Poppler) et pdf.js (Mozilla). L'ordre « de lecture » qu'un extracteur reconstitue par la géométrie (`pdftotext` sans option) ne convient pas : il varie d'un outil à l'autre ;
-- $N$ est la normalisation ci-dessous, qui efface ce sur quoi les extracteurs divergent sans effacer ce qui a un sens ;
-- $\mathrm{tag}$ est la ligne `markpage-seal-text/1` suivie d'un LF : elle fixe la version du calcul.
+- **L'emplacement** est le contenu d'un objet graphique (*Form XObject*) que la page dessine à la place réservée au sceau. Ce contenu n'est pas compressé et a une longueur fixe, L = 65 536 octets.
+- **Son dictionnaire** porte la clé `/MarkpageSeal` et les quatre bornes `[0 a b n−b]`, écrites sur une largeur fixe ; il précède l'emplacement, donc il est haché. Ces bornes jouent le rôle du `/ByteRange` d'une signature PDF.
+- **L'empreinte** est $h = \mathrm{SHA256}(P[0, a) \parallel P[b, n))$.
+- **Le contenu de l'emplacement** est entièrement déterminé par l'adresse du sceau $u$ : $C(u)$ est une ligne de commentaire PDF `% markpage-seal <u>`, suivie des tracés du code QR de $u$ (un rectangle par suite de modules noirs d'une même ligne), complétée par des espaces jusqu'à L octets. Le code QR est produit par un encodeur fixé (niveau de correction M, masque choisi par la règle de pénalité de la norme ISO/IEC 18004), donc toujours le même pour la même adresse.
 
-```algorithm "Normaliser le texte extrait, N(T)"
-Input: le texte extrait T
-Output: le texte normalisé
-T ← NFKC(T) : les ligatures (ﬁ, ﬂ) et les formes de compatibilité se décomposent
-T ← casefold(T) : un titre en majuscules par le style donne MAJUSCULES chez l'un, Minuscules chez l'autre
-supprimer de T chaque U+2010 ou U+00AD, et les blancs qui le suivent : les coupures de fin de ligne
-remplacer dans T toute suite de blancs (espaces, tabulations, fins de ligne) par une espace ; ôter celles des bords
-supprimer l'espace avant . , ; : ! ? ) ] » et après ( [ «
-return UTF8(T)
+```algorithm "Sceller un document"
+Input: la source m, la clé privée k (identifiant kid), le domaine iss
+Output: le PDF scellé
+(type, f) ← le type et les champs de seal ; vérifier leurs bornes
+P ← rendre m ; ajouter l'objet du sceau, son emplacement rempli de L espaces, dessiné à la place réservée
+écrire dans P les bornes [0 a b n−b] de l'emplacement
+h ← SHA256(P[0, a) ‖ P[b, n))
+id ← 16 octets aléatoires
+p ← CBOR{v: 1, iss, kid, id, t: maintenant, type, f, h}
+s ← Ed25519.sign(k, p)
+u ← l'adresse du sceau, faite de p et s
+P[a, b) ← C(u)
+ajouter (id, t, type, f, h) au registre
+return P
 ```
 
-Trois choix de cette normalisation méritent leur raison :
+```algorithm "Vérifier un PDF déposé, pour le sceau u"
+Input: les octets P du fichier, l'adresse u lue au scan et déjà vérifiée
+Output: le verdict
+if /MarkpageSeal n'apparaît pas exactement une fois dans P then « pas un PDF scellé par markpage » end
+lire les bornes [0 a b r] ; if b + r ≠ |P| or b − a ≠ L then « fichier modifié après le scellement » end
+if P[a, b) ≠ C(u) then « le code de ce fichier n'est pas celui que vous avez scanné » end
+if SHA256(P[0, a) ‖ P[b, |P|)) ≠ h then « fichier modifié après le scellement » end
+« ce fichier est exactement celui qui a été scellé »
+```
 
-- **Les coupures.** Chromium dessine la coupure automatique d'un mot en fin de ligne avec le trait d'union U+2010 (« méthodolo‐gique »), alors que les traits d'union de l'auteur restent des U+002D (« demi-journée », « 2026-042 ») : on retire les unes sans toucher aux autres.
-- **Les espaces sont gardées**, ramenées à une seule. Les supprimer toutes rendrait les extracteurs plus concordants, mais confondrait deux textes différents : dans un tableau, « 2 120,00 € » (2 fois 120 €) et « 21 20,00 € » donneraient le même texte.
-- **La casse est perdue** : un faussaire peut changer une majuscule sans changer l'empreinte, ce qui ne change le sens d'aucune facture.
+Ce que cela donne :
 
-**Pas de circularité.** Le code QR fait partie du PDF ; il n'entre pourtant pas dans le texte haché, parce qu'il n'est pas du texte. markpage rend d'abord le PDF avec la place du sceau réservée, légende comprise ; il extrait le texte et en calcule l'empreinte ; il signe ; puis il **tamponne** le code QR dans la place réservée, en tracés vectoriels, sans aucun caractère. Le texte du PDF final est exactement celui qui a été haché ; la mise en page n'a pas bougé.
+- **Le fichier est lié tout entier** : le texte, mais aussi les polices et leurs tables de correspondance, les positions des glyphes, les couleurs, les images, les liens, les pièces jointes, les formulaires. Un octet changé, une annotation ajoutée, une mise à jour incrémentale (qui allonge le fichier), un réenregistrement par un autre logiciel : la vérification échoue.
+- **Le code visible est lié au fichier** : l'emplacement doit être exactement $C(u)$, et $u$ est le sceau qu'on vient de scanner. On ne peut pas recoller dans un fichier le code d'un autre document.
+- **La vérification ne lit pas le PDF** : elle cherche une clé, lit quatre nombres, compare des octets et calcule un SHA-256. Pas d'interprète PDF, donc pas de pdf.js exposé à un fichier piégé sur la page de vérification.
+- **Le fichier scellé est l'archive** : l'émetteur le range dans le dépôt de ses documents. Un nouveau rendu du même `.md` ne donne pas les mêmes octets ; ce n'est pas un problème, puisqu'on vérifie toujours le fichier envoyé.
 
-**L'expérience.** Une facture d'essai (en-tête, tableau, paragraphe justifié avec des coupures, IBAN, note de bas de page), rendue par markpage, puis extraite par trois outils indépendants :
+# Pourquoi pas l'empreinte du texte
+
+La version du 11 décembre hachait le texte extrait du PDF (dans l'ordre d'écriture, normalisé), pour qu'on vérifie avec `pdftotext` sans dépendre des octets. Trois extracteurs indépendants donnaient bien la même empreinte. Mais dans un PDF, ce qu'on **voit** (des glyphes dessinés à des positions) et ce qu'on **extrait** (le texte Unicode qui leur est associé) sont deux couches indépendantes : on change l'une sans l'autre. La revue adverse a produit, à partir de la facture d'essai et d'un reçu fiscal :
 
 ```tsv
-Extraction	Ordre	Empreinte normalisée
-pdftotext -raw (Poppler)	ordre d'écriture	a611bffa…
-pdf.js 5.7 (2026)	ordre d'écriture	a611bffa…
-pdf.js 3.11 (2023)	ordre d'écriture	a611bffa…
-pdftotext sans option	ordre de lecture reconstitué	différente : le bloc du destinataire est déplacé
-le même document rendu une seconde fois	ordre d'écriture	a611bffa…, alors que les deux PDF diffèrent en octets
+Falsification	Ce que voit le destinataire	Empreinte du texte
+table de correspondance truquée : le glyphe 9 déclaré comme le caractère 3	« Règlement à 90 jours »	celle de l'original
+texte blanc sur blanc	« TVA applicable », le mot « non » effacé	celle de l'original
+coupure U+2010 placée devant les totaux, que la normalisation supprime	« ‐240,00 € », lu comme un montant négatif	celle de l'original
+glyphes déplacés sur un reçu fiscal	la case cochée passe de l'article 200 (particuliers) à l'article 238 bis (entreprises)	celle de l'original
+annotation « zone de texte » (Aperçu, Acrobat)	délai et IBAN changés	celle de l'original pour pdf.js
+texte de remplacement (ActualText) mensonger	un 9 dessiné, un 3 extrait	celle de l'original pour Poppler
 ```
 
-Avant normalisation, les trois extractions différaient par la casse du titre (« FACTURE » chez pdf.js, « Facture » chez Poppler), par une espace entre l'appel de note et le point, et par la représentation des coupures. Après normalisation, elles coïncident. Une suite de tests sur le corpus de markpage le vérifiera pour chaque nouvelle version des extracteurs.
-
-**Ce que l'empreinte ne couvre pas : les images.** Le logo, la signature manuscrite, un tampon scanné. Leur empreinte ne se retrouve pas à partir du PDF : Chromium réencode les images PNG en les incorporant, de sorte que les octets du PDF ne sont pas ceux du fichier d'origine. D'où une règle : **ce qui compte s'écrit en texte**, jamais en image (un IBAN, un montant, une référence).
-
-**Ce que chacun protège :**
-
-```tsv
-Élément	Qui peut le contrôler	Contre quoi
-les champs	le destinataire, au scan, en les comparant au document, y compris sur papier	un document inventé ; un sceau recopié d'un vrai document sur un faux (le numéro, le montant ou l'IBAN ne correspondent plus) ; un texte affiché qui n'est pas le texte du PDF (section Ce que le sceau garantit)
-l'empreinte du texte	quiconque a le PDF : le destinataire, sur la page de vérification ; l'émetteur, dans ses archives ; un arbitre	toute modification du texte, y compris de ce qui n'est pas dans les champs
-```
-
-D'où une règle pour les modèles : **mettre dans les champs ce qu'on falsifie**. Pour une facture ou un devis, le numéro, le montant et l'IBAN ; pour un reçu fiscal, le donateur, le montant et l'année ; pour une attestation, la personne et l'objet.
+À l'inverse, des documents honnêtes donnaient des empreintes différentes selon l'extracteur : un nom en arabe (Poppler ajoute des marques de sens d'écriture), un emoji, ou la mise en minuscules, qui n'est pas la même en Python et en JavaScript (« ß »). L'empreinte du texte était donc à la fois trop permissive et trop fragile ; aucun filtre (texte caché, annotations) ne refermait les falsifications par glyphes, qu'il faudrait une reconnaissance optique pour déceler. L'empreinte des octets n'a aucun de ces deux défauts.
 
 # Le format
 
 ## Le contenu du code QR
 
-Le code QR porte une adresse de vérification ; les données sont dans le **fragment** (après `#`), que le navigateur n'envoie jamais au serveur : markpage.org ne voit pas les factures qu'on vérifie.
+Le code QR porte une adresse, pour qu'un appareil photo ordinaire mène à la page de vérification ; les données sont dans le **fragment** (après `#`), que le navigateur n'envoie pas au serveur.
 
 ```ebnf
-sealUrl = "https://markpage.org/v#", payload, ".", signature ;
-payload = base64url ;
-signature = base64url ;
+sealUrl = "https://markpage.org/v#", data ;
+data = base32 ;
 ```
 
-`payload` encode les octets JSON du sceau ; `signature`, la signature Ed25519 de ces octets (64 octets). Les octets signés sont exactement ceux de `payload`, décodés : le vérificateur vérifie ces octets, puis les lit. Il n'y a donc pas de forme canonique du JSON à définir.
+`data` est l'encodage base32 (RFC 4648, majuscules, sans remplissage) du payload suivi de sa signature Ed25519 (64 octets). Le payload est une table CBOR (RFC 8949) à clés entières, en encodage déterministe (section 4.2 de la RFC) :
 
-```json
-{
-  "v": 1,
-  "iss": "assa-azekka.fr",
-  "kid": "2026-1",
-  "t": "2026-12-11T14:32:00+01:00",
-  "f": [["Facture", "2026-042"], ["Date", "11 décembre 2026"], ["Client", "M. Jean Dupont"],
-        ["Montant", "340,00 €"], ["IBAN", "FR76 3000 4000 0312 3456 7890 143"]],
-  "h": "q1X8w0Pq0n4y8tqYp5Jm1Hc2dJ0yQe7m0w4k2v9sZ3A"
-}
+```tsv
+Clé	Nom	Type	Contenu
+1	v	entier	version du format : 1
+2	iss	texte	domaine de l'émetteur (section Le domaine)
+3	kid	texte	identifiant de la clé, au plus 16 caractères
+4	id	octets	identifiant du sceau, 16 octets aléatoires
+5	t	entier	heure du scellement, en secondes depuis 1970 (UTC)
+6	type	texte	type du document
+7	f	tableau	les champs : paires [étiquette, valeur]
+8	h	octets	empreinte des octets du PDF, 32 octets
 ```
 
-`iss` est le domaine de l'émetteur, `kid` la clé employée, `t` l'heure du scellement, `f` les champs, `h` l'empreinte du texte (base64url, 32 octets). Un sceau comme celui-ci tient en 400 caractères environ : un code QR de version 15, avec une correction d'erreur moyenne, soit à peu près 3 cm de côté à l'impression. Le code est rendu en SVG, net à toute taille, avec une légende lisible : « Vérifier ce document : markpage.org/v — émetteur assa-azekka.fr ».
+- **Le code QR a deux segments** : le préfixe de l'adresse en mode octet, `data` en mode **alphanumérique**, que l'alphabet base32 permet. Ce mode coûte 5,5 bits par caractère, contre 8 en mode octet : avec CBOR, le code est nettement plus petit qu'avec du JSON en base64url (l'exemple de la version précédente demandait un code de version 17). Un sceau type (5 champs) doit tenir dans une version 15 au niveau M ; l'implémentation le mesurera sur les modèles.
+- **L'analyse est stricte** : base32 canonique ; table CBOR déterministe, sans clé inconnue ni répétée, sans données après la signature ; types et longueurs vérifiés avant tout affichage. Un sceau mal formé est refusé, sans affichage partiel.
+- **L'algorithme est fixé par la version** : la version 1 est Ed25519 et SHA-256, rien d'autre.
 
-## La clé publiée
+## Le domaine
 
-L'émetteur publie ses clés publiques à une adresse fixe de son domaine, en HTTPS :
+`iss` est un nom d'hôte, et rien d'autre :
+
+```ebnf
+iss = label, { ".", label } ;
+label = alnum, [ { alnum | "-" }, alnum ] ;
+```
+
+`alnum` est une lettre minuscule ASCII (`a` à `z`) ou un chiffre. Le nom est en minuscules ASCII, au moins deux étiquettes, au plus 253 caractères ; ni port, ni chemin, ni identifiants, ni fragment. Un nom internationalisé s'écrit sous sa forme ASCII (`xn--…`) et s'affiche ainsi, avec un avertissement. La clé se lit à `https://<iss>/.well-known/markpage-seal.json`, sans suivre de redirection vers un autre hôte.
+
+## La clé publiée et la révocation
 
 ```json
 {
@@ -169,158 +213,164 @@ L'émetteur publie ses clés publiques à une adresse fixe de son domaine, en HT
   "issuer": "assa-azekka.fr",
   "name": "Association ASSA-AZEKKA",
   "keys": [
-    { "kid": "2026-1", "alg": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo", "from": "2026-12-01" },
-    { "kid": "2025-1", "alg": "Ed25519", "x": "…", "from": "2025-01-15", "until": "2026-11-30" }
+    { "kid": "2026-1", "alg": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo", "from": "2026-12-01T00:00:00Z" },
+    { "kid": "2025-1", "alg": "Ed25519", "x": "…", "from": "2025-01-15T00:00:00Z", "until": "2026-11-30T23:59:59Z" }
   ],
   "revoked": [
-    { "h": "…", "date": "2026-12-20", "reason": "facture annulée, remplacée par 2026-051" }
+    { "id": "Q2KX7M4W3B5FZJ6TYV8A4D9CQE", "since": "2026-12-20T10:00:00Z", "status": "annulé" }
   ]
 }
 ```
 
-- **L'adresse** : `https://<domaine>/.well-known/markpage-seal.json`. Le site doit permettre sa lecture depuis une autre origine (en-tête `Access-Control-Allow-Origin: *`), ce que fait GitHub Pages ; une association sans domaine peut employer le sien (`assa-azekka.github.io`).
-- **Les clés anciennes restent publiées** avec leur période (`from`, `until`) : un document scellé en 2025 reste vérifiable après le changement de clé. Une clé volée reçoit un `until` à la date du vol ; ce qui a été scellé après est refusé.
-- **La révocation d'un document** se fait par son empreinte : une facture annulée, un reçu émis par erreur.
-- `name` est ce que l'émetteur dit de lui-même ; le vérificateur l'affiche, mais l'identité vérifiée est le **domaine**.
+- `issuer` doit être égal au domaine d'où le fichier est lu. `name` est ce que l'émetteur dit de lui-même : le vérificateur l'affiche comme tel (« se présente comme… »).
+- `from` et `until` sont des instants UTC ; l'intervalle est fermé. Ils disent quand la clé a servi : une clé retirée normalement garde ses anciens sceaux valides.
+- `compromised: true` marque une clé volée. Comme l'heure d'un sceau est déclarée par le signataire, un voleur peut antidater : `until` ne l'arrête pas. Un sceau d'une clé compromise n'est donc accepté que si le journal a vu son identifiant publié avant la compromission (section *Le journal*) ; avant la phase 2, il est refusé.
+- **La révocation se fait par identifiant**, pas par empreinte : un identifiant est propre à un sceau et ne dit rien de son contenu. `status` vaut `annulé`, `remplacé` ou `payé` (contre une facture payée qu'on renverrait comme relance) ; la raison détaillée n'est pas publiée.
+
+## Le registre
+
+L'émetteur tient la liste de ce qu'il a scellé : un fichier `seals.jsonl` dans le dépôt de ses documents (`assa-azekka/documents`), une ligne par sceau (identifiant, heure, type, champs, empreinte), et le PDF scellé à côté de sa source. Il en publie la **partie publique**, identifiants et heures seulement, à `https://<iss>/.well-known/markpage-seal-ids.json` : c'est ce que le journal enregistre (phase 2). Les identifiants étant aléatoires, cette liste ne révèle que le rythme des émissions.
 
 # Sceller
 
-**Dans le document.** Le modèle déclare les champs (`seal:` dans le front matter) et réserve la place du code QR par un bloc `seal`, à côté de la signature ou dans le pied de la dernière page :
+**Dans le document.** Le modèle déclare le type et les champs (`seal:`) et réserve la place du code QR par un bloc `seal`, à côté de la signature ou en bas de la dernière page :
 
 ````markdown
 ```seal
 ```
 ````
 
-Rendu sans clé (l'aperçu, un brouillon), le bloc montre un cadre gris « sceau : document non scellé ». Scellé, il réserve un carré blanc pour le code QR et écrit sa légende (« Vérifier ce document : markpage.org/v — émetteur assa-azekka.fr »), qui fait partie du texte haché. Un document qui a des champs mais pas de bloc reçoit le sceau en bas de sa dernière page.
+Le bloc réserve un carré pour le code et écrit sa légende : « Vérifier : ouvrez markpage.org/v et scannez ce code — émetteur assa-azekka.fr ». Rendu sans clé (l'aperçu, un brouillon), il montre un cadre gris « document non scellé ».
 
-**Avec le CLI**, d'abord :
+**Avec le CLI**, en phase 1 :
 
 `markpage seal keygen --issuer assa-azekka.fr`
-:   crée la paire de clés : la clé privée, chiffrée par une phrase de passe (PKCS#8 chiffré), et le fichier `markpage-seal.json` à publier sur le domaine.
+:   crée la paire de clés : la clé privée chiffrée par une phrase de passe (PKCS#8 chiffré), et le fichier `markpage-seal.json` à publier.
 
-`markpage pdf facture-2026-042.md --seal cle-assa.pem`
-:   demande la phrase de passe, rend le PDF, en hache le texte, signe, et tamponne le code QR ; ajoute une ligne au registre s'il est donné (`--register`).
+`markpage pdf facture-2026-042.md --seal cle-assa.pem --register seals.jsonl`
+:   demande la phrase de passe, rend le PDF, réserve l'emplacement, hache, signe, écrit le code QR, et ajoute la ligne au registre.
 
-`markpage seal verify <adresse | fichier.pdf>`
-:   vérifie un sceau ; avec un PDF, lit le code QR qu'il contient, et recalcule l'empreinte de son texte.
+`markpage seal verify <fichier.pdf>`
+:   lit le sceau dans l'emplacement, le vérifie comme la page de vérification, et vérifie les octets.
 
-`markpage seal text <fichier.pdf>`
-:   affiche le texte normalisé d'un PDF et son empreinte : pour comprendre un échec de vérification, ou comparer avec un autre extracteur.
+**La garde de la clé.** La clé privée n'est jamais dans le magasin de styles, que tous les postes lisent. Une clé « non exportable » dans un navigateur ne se copie pas, mais **tout script de la page peut s'en servir** : une faille de script, une dépendance compromise, une extension, ou un PDF piégé ouvert sur la même origine. D'où :
 
-```algorithm "Sceller un document"
-Input: la source m, la clé privée k (identifiant kid), le domaine iss
-Output: le PDF scellé
-f ← les champs de seal, dans l'ordre du front matter
-if f est vide then échouer : « rien à afficher au vérificateur » end
-P ← rendre m, la place du code QR réservée et sa légende écrite
-h ← H(P)
-p ← UTF8(JSON{v: 1, iss, kid, t: maintenant, f, h})
-s ← Ed25519.sign(k, p)
-u ← "https://markpage.org/v#" ‖ base64url(p) ‖ "." ‖ base64url(s)
-tamponner dans P le code QR de u, en tracés, à la place réservée
-if H(P) ≠ h then échouer : « le tamponnage a changé le texte » end
-ajouter (t, f, h) au registre, s'il y en a un
-return P
-```
-
-**Le registre.** Dans le dépôt des documents émis (`assa-azekka/documents`), un fichier `seals.jsonl` reçoit une ligne par document scellé : l'heure, les champs, l'empreinte. Le PDF scellé est rangé à côté de sa source : c'est lui l'archive, puisque l'empreinte est celle de son texte. L'association sait ainsi ce qu'elle a émis, retrouve le document d'un sceau qu'on lui présente, et repère un numéro de facture employé deux fois.
-
-**Dans l'application**, ensuite : la clé privée est importée une fois sur le poste du trésorier et gardée dans le navigateur comme clé WebCrypto **non exportable** (aucun script ne peut la lire, mais une page de markpage.org peut s'en servir) ; *Exporter ▸ PDF scellé* demande une confirmation à chaque document.
-
-**Dans une action GitHub**, enfin : on pousse `facture-2026-042.md` dans le dépôt des documents, l'action rend, scelle, dépose le PDF à côté, et tient le registre. La clé privée est un secret du dépôt.
-
-La clé privée n'est **jamais** dans le magasin de styles, que tous les postes lisent.
+- **phase 1** : la clé est un fichier chiffré sur le poste du trésorier, déverrouillé à chaque séance par la phrase de passe ; elle ne touche pas le navigateur ;
+- **phase 2, dans l'application** : la signature se fait sur une **origine distincte** (par exemple `sign.markpage.org`), qui ne sert qu'à cela : pas de contenu d'utilisateur, pas de script tiers, une politique de sécurité de contenu stricte, aucun PDF reçu n'y est ouvert. L'application lui transmet l'empreinte et les champs ; la page de signature les affiche, puis demande la confirmation et la phrase de passe ;
+- **phase 2, dans une action GitHub** : la clé est le secret d'un *environnement protégé* qui exige l'approbation d'un relecteur, sur la seule branche protégée, avec des actions épinglées par leur empreinte de commit. Rien n'est scellé sans un humain.
 
 # Vérifier
 
-```algorithm "Vérifier un sceau"
-Input: l'adresse u lue dans le code QR
-Output: le verdict, les champs, le domaine de l'émetteur
-(p, s) ← le fragment de u, coupé au point, décodé
-lire v, iss, kid, t, f, h dans p ; if v est inconnu then « format inconnu » end
-K ← lire https://iss/.well-known/markpage-seal.json
-if K est illisible then « clé de l'émetteur introuvable » end
-c ← la clé kid de K ; if c manque or t hors de [c.from, c.until] then « clé inconnue ou périmée » end
+```algorithm "Vérifier un sceau scanné"
+Input: data, lu dans le code QR
+Output: le verdict et ce qu'on affiche
+(p, s) ← base32⁻¹(data), coupé 64 octets avant la fin ; analyse stricte de p
+if p est mal formé or v ≠ 1 then « sceau illisible » end
+if iss ne suit pas la grammaire then « émetteur invalide » end
+K ← lire https://iss/.well-known/markpage-seal.json, sans redirection ; if illisible then « clé de l'émetteur introuvable » end
+c ← la clé kid de K ; if c manque or t hors de [c.from, c.until] then « clé inconnue ou hors de sa période » end
+if c.compromised and non (le journal a vu id avant la compromission) then « clé compromise » end
 if non Ed25519.verify(c.x, p, s) then « sceau falsifié » end
-if h est dans K.revoked then « document révoqué », avec la raison end
-« authentique » : afficher iss en grand, puis f, t, et K.name
-if un PDF P est déposé then
-  if H(P) = h then « le texte de ce PDF est celui qui a été scellé » else « ce PDF n'est pas le document scellé » end
-end
+if id est dans K.revoked then « document » + status + « depuis » + since end
+« authentique » : afficher iss, puis type, f, l'âge (now − t), K.name comme « se présente comme »
 ```
 
-- **La page de vérification** est statique, sur markpage.org (`/v`). Elle vérifie dans le navigateur, avec WebCrypto (Ed25519 est disponible dans les navigateurs actuels ; à défaut, une implémentation JavaScript auditée). Elle n'envoie rien à markpage.org ; seul le domaine de l'émetteur reçoit une requête, pour sa clé.
-- **Le domaine de l'émetteur est affiché en premier, en grand**, avant les champs : c'est lui qui est vérifié.
-- **Le PDF déposé** : la même page accepte qu'on y dépose le PDF reçu ; elle en extrait le texte avec pdf.js, le normalise, et compare l'empreinte à celle du sceau. Le PDF ne quitte pas le navigateur. Un destinataire qui ne veut pas faire confiance à markpage peut refaire le calcul avec `pdftotext -raw`, la normalisation et `sha256sum`.
-- **Un échec explique ce qu'il peut** : il ne sait pas *ce qui* a changé (il n'a que l'empreinte), mais il distingue un sceau falsifié, une clé inconnue et un texte différent.
-- `markpage seal verify` fait de même en ligne de commande ; avec `--offline` et un fichier de clés local, sans réseau.
+**Lancer la vérification depuis markpage.org.** Le code mène à markpage.org/v, mais un faussaire peut imprimer un code qui mène à une imitation (`markpaqe.org/v`) qui affiche toujours « authentique ». La parade n'est pas de demander au destinataire de lire l'adresse : la légende du sceau dit d'**ouvrir markpage.org/v soi-même** et de scanner depuis la page, avec la caméra du téléphone. La page ne lit alors que `data`, quelle que soit l'adresse inscrite dans le code. Un raccourci sur l'écran d'accueil, puis une application, rendent ce geste naturel.
+
+**Ce que la page affiche, et dans quel ordre :**
+
+1. le **domaine** de l'émetteur, en grand, entier, jamais tronqué, son domaine enregistrable en gras (pour qu'on ne lise pas `assa-azekka.fr` dans `assa-azekka.fr.exemple.net` coupé à l'écran) ; un avertissement la première fois que ce domaine est vu sur cet appareil ;
+2. le **type** et l'**âge** du document (« facture émise il y a 3 jours, selon l'émetteur ») ; à partir de la phase 2, « vue par le journal le … » ;
+3. les **champs**, dans un cadre qui dit qu'ils viennent de l'émetteur ;
+4. le **nom** que l'émetteur se donne, présenté comme tel ;
+5. une **confirmation active** du champ le plus sensible : « tapez les 4 derniers caractères de l'IBAN que vous lisez sur le document ». Comparer 27 caractères à l'œil sur un téléphone n'est pas fiable ; recopier les derniers l'est davantage.
+
+**Avec le PDF.** La même page accepte qu'on y dépose le fichier, qui ne quitte pas le navigateur, et applique l'algorithme de la section *L'empreinte des octets*. Le verdict « ce fichier est exactement celui qui a été scellé » couvre tout ce que le fichier affiche et contient.
+
+`markpage seal verify` fait de même en ligne de commande ; avec `--offline` et un fichier de clés local, sans réseau, en le disant (« révocations non vérifiées »).
+
+# Le journal
+
+Sans tiers, deux attaques restent ouvertes : le **voleur de clé** antidate ses sceaux, et **qui prend le contrôle du domaine** (site piraté, prestataire, domaine expiré racheté, compte GitHub repris) publie une clé nouvelle, datée d'avant, et forge tout l'historique de l'association. Le journal les ferme, en phase 2.
+
+- **Ce qu'il est** : un dépôt Git public tenu par markpage.org, en ajout seul. Une action le met à jour chaque jour : pour chaque émetteur inscrit, elle lit `markpage-seal.json` et `markpage-seal-ids.json` et consigne chaque **clé** et chaque **identifiant** nouveaux avec la date où elle les a vus pour la première fois. L'historique Git, répliqué par quiconque le clone, rend une réécriture visible.
+- **Ce que le vérificateur en tire** : il refuse un sceau dont la clé a été vue par le journal *après* l'heure du sceau, et affiche « clé publiée depuis le … ». Un domaine repris ne peut plus antidater.
+- **Après un vol** : un sceau d'une clé compromise n'est accepté que si son identifiant a été vu par le journal avant la date de compromission. L'heure vue par le journal est un horodatage tiers, que le voleur ne contrôle pas.
+- **L'alerte** : l'émetteur est prévenu (un ticket dans son dépôt, un courriel) quand sa clé change ou qu'un identifiant inconnu de son registre apparaît.
+- **Ses limites** : une résolution d'un jour ; un émetteur doit s'inscrire ; le journal est un service, même minimal, qu'il faut tenir.
 
 # Ce que le sceau garantit, et ce qu'il ne garantit pas
 
-Le sceau garantit que **le détenteur de la clé publiée par ce domaine a émis ces champs et ce texte**, à l'heure dite. Les risques restants :
+Au scan, le sceau garantit que **le détenteur de la clé publiée par ce domaine a émis ces champs**, pour ce type de document ; PDF en main, que **ce fichier est, octet pour octet, celui qu'il a scellé**. Les risques restants :
 
 ```tsv
 Risque	Ce qui se passe	Parade
-un domaine ressemblant	le faussaire publie sa propre clé sur assa-azekka-asso.fr, et son sceau se vérifie	le domaine affiché en premier ; le vrai domaine imprimé en clair sur le document et connu des partenaires
-un faux vérificateur	le code QR mène à une page qui imite markpage.org et dit toujours « authentique »	vérifier que l'adresse ouverte est bien markpage.org ; à terme, une application qui lit le code elle-même
-un sceau recopié	le faussaire colle le sceau d'une vraie facture sur une fausse	les champs ne correspondent plus : d'où le numéro, le montant et l'IBAN dans les champs
-une modification hors des champs	une ligne de la facture changée, le reste identique	invisible au scan ; décelée en déposant le PDF, dont l'empreinte du texte ne correspond plus
-le texte caché	le faussaire rend invisible le texte d'origine (« 340,00 ») et dessine « 840,00 » par-dessus en tracés ; l'extraction donne toujours le texte d'origine, et l'empreinte correspond	les champs : le montant scellé ne correspond pas au montant visible ; d'où le montant dans les champs
-une image changée	le logo ou un tampon scanné remplacé	non couvert ; ce qui compte s'écrit en texte
-le vol de la clé privée	le voleur scelle ce qu'il veut	la phrase de passe ; la clé close par until à la date du vol, une nouvelle clé publiée ; le registre montre ce qui a vraiment été émis
-le domaine perdu	l'association ne renouvelle pas son domaine, quelqu'un le rachète	tenir son domaine ; à défaut, les sceaux anciens ne se vérifient plus
+un domaine ressemblant	le faussaire publie sa clé sur assa-azekka-asso.fr ; son sceau se vérifie	le domaine affiché en premier, entier, en gras ; l'avertissement de premier contact ; les partenaires connaissent le vrai domaine. Risque résiduel : l'inattention
+un faux vérificateur	le code mène à une imitation de markpage.org	ouvrir markpage.org/v soi-même et scanner depuis la page (légende du sceau). Risque résiduel : qui suit le lien du code
+un document papier altéré	une ligne changée hors des champs, sur papier	non décelable sans le PDF ; d'où des champs bien choisis
+un sceau recopié	le sceau d'une vraie facture collé sur une fausse	au scan : les champs ne correspondent plus ; PDF en main : les octets
+une facture déjà payée renvoyée	une relance frauduleuse d'une vraie facture	l'âge affiché ; le statut payé ou annulé publié par l'émetteur
+le vol de la clé	le voleur scelle et antidate	la phrase de passe ; la clé déclarée compromise ; le journal (phase 2) n'accepte que les sceaux vus avant
+le domaine compromis ou racheté	une clé nouvelle, antidatée	le journal (phase 2) : la clé est datée par sa première apparition ; l'alerte à l'émetteur
+le domaine indisponible	le site de l'émetteur est en panne	la vérification échoue (« clé introuvable ») ; une copie des clés dans le journal (phase 2)
+la signature dans le navigateur détournée	un script de la page fait signer autre chose	pas de clé dans le navigateur en phase 1 ; une origine dédiée en phase 2
 ```
 
-Le sceau n'a pas de statut juridique propre : ce n'est pas un cachet électronique au sens d'eIDAS. C'est une preuve technique, comme l'est un 2D-Doc pour son lecteur, qui s'ajoute au document sans en changer la nature.
+Le sceau n'a pas de statut juridique propre : ce n'est pas un cachet électronique au sens d'eIDAS. C'est une preuve technique, qui s'ajoute au document sans en changer la nature.
+
+# Vie privée
+
+- **markpage.org ne reçoit pas les données du sceau** : elles sont dans le fragment de l'adresse, que le navigateur n'envoie pas. La page de vérification n'a ni statistiques ni script tiers.
+- **L'émetteur voit chaque vérification** (l'adresse IP du destinataire et l'heure) quand la page lit sa clé. Une copie des clés dans le journal (phase 2) permet de ne plus l'interroger.
+- **Les données du sceau restent sur l'appareil du destinataire** : dans l'historique du navigateur, puisque le fragment fait partie de l'adresse, et dans celui de l'application qui a lu le code, si ce n'est pas la page de markpage.org. Scanner depuis la page l'évite en partie : elle ne met pas les données dans l'adresse.
+- **Ce qui est publié** : des identifiants aléatoires et des heures (le rythme des émissions), et le statut des documents révoqués ; jamais leur contenu.
 
 # Le sceau et la signature PAdES
 
 ```tsv
 	Sceau (code QR signé)	Signature PAdES
-Certificat	aucun : la confiance vient du domaine	acheté auprès d'une autorité reconnue (AATL, liste de confiance européenne)
-Vérification	n'importe quel téléphone	Acrobat Reader, ou l'outil DSS de la Commission européenne
-Sur papier	oui	non
-Ce qui est couvert	les champs ; tout le texte affiché, par l'empreinte, PDF en main	chaque octet du PDF
+Certificat	aucun : la confiance vient du domaine et du journal	acheté auprès d'une autorité reconnue
+Vérification	n'importe quel téléphone, depuis markpage.org/v	Acrobat Reader, ou l'outil DSS de la Commission européenne
+Sur papier	oui, pour les champs	non
+PDF en main	les octets du fichier, hors de l'emplacement du code	les octets du fichier, hors de l'emplacement de la signature
 Valeur juridique	preuve technique	cachet électronique avancé ou qualifié (eIDAS)
 Coût	nul	le certificat, chaque année
 ```
 
-Les deux se combinent : on peut sceller puis signer le même PDF, le sceau pour tout le monde, la signature pour qui en a besoin juridiquement. La signature PAdES fera l'objet d'une phase ultérieure (le CLI avec un certificat local, puis la signature à distance par l'API du Cloud Signature Consortium).
+Les deux reposent sur le même principe pour le fichier : une empreinte de tous les octets sauf un emplacement réservé. Les combiner sur un même PDF n'est pas immédiat : une signature PAdES ajoutée après le sceau est une mise à jour incrémentale, que la vérification du sceau refuse ; les faire en une seule passe est un point ouvert.
 
 Ni l'un ni l'autre ne fait d'une facture une **facture électronique** au sens de la réforme française (Factur-X, UBL ou CII, transmise par une plateforme agréée), obligatoire pour les assujettis à la TVA ; une association non assujettie n'y est pas soumise.
 
 # Décisions et points ouverts
 
-Décisions proposées :
+Décisions :
 
 ```tsv
-Question	Proposition	Raison
-L'identité de l'émetteur	son nom de domaine, où il publie sa clé	pas d'autorité de certification ni de coût ; un domaine se connaît et se vérifie
-L'algorithme	Ed25519	clés et signatures courtes (32 et 64 octets), donc un petit code QR ; disponible dans WebCrypto
-Ce qui est signé	les octets exacts du payload : les champs, l'heure, l'empreinte du texte	pas de forme canonique du JSON à définir
-L'empreinte	SHA-256 du texte du PDF, extrait dans l'ordre d'écriture et normalisé	le destinataire la vérifie avec le seul PDF ; trois extracteurs indépendants concordent
-Le code QR	tamponné en tracés après le calcul de l'empreinte	pas de circularité : il n'est pas du texte
-Les espaces	gardées, ramenées à une seule	les supprimer confondrait des tableaux différents
-Les champs	déclarés par le document (seal: dans le front matter), fixés par le modèle	l'émetteur choisit ce que le destinataire doit comparer
-La vérification	une page statique de markpage.org, les données dans le fragment de l'adresse	rien n'est envoyé à markpage.org ; aucun compte
-La clé privée	chez le trésorier (CLI, puis navigateur non exportable), ou secret d'une action GitHub ; jamais dans le magasin	le magasin est lu par tous les postes
+Question	Décision	Raison
+L'identité de l'émetteur	son nom de domaine, à la grammaire stricte	pas d'autorité de certification ; un domaine se connaît
+L'empreinte	SHA-256 des octets du PDF, hors d'un emplacement réservé de taille fixe	le fichier entier est lié ; l'empreinte du texte laissait passer des faux
+Le code dans le fichier	l'emplacement contient exactement C(u), déterminé par le sceau	on ne recolle pas le code d'un autre document
+Le format	CBOR déterministe en base32, en mode alphanumérique ; Ed25519	un code plus petit ; une analyse stricte ; un seul algorithme
+Ce qui est signé	type, champs bornés, identifiant aléatoire, heure, empreinte	le type et l'identifiant ferment les confusions et permettent la révocation
+La révocation	par identifiant, avec un statut (annulé, remplacé, payé)	propre à un sceau ; ne révèle pas le contenu
+La vérification	ouverte depuis markpage.org/v, scan dans la page ; domaine d'abord ; confirmation active du champ sensible	contre les faux vérificateurs et les comparaisons hâtives
+La garde de la clé	un fichier chiffré en phase 1 ; une origine dédiée ou un environnement protégé en phase 2	une clé utilisable par un script est une clé prêtée
+Le temps	l'heure est déclarée ; le journal la borne	un signataire peut antidater, un tiers non
 ```
 
 Points ouverts :
 
-- **Le nom.** « Sceau » (`seal`), ou « cachet », que eIDAS emploie déjà pour autre chose.
-- **Le vérificateur** : sur markpage.org seulement (neutre, connu), ou aussi sur le domaine de l'émetteur (plus parlant pour le destinataire, mais une page de plus à héberger).
-- **Le format du payload** : JSON, lisible, ou CBOR, plus court (un code QR plus petit).
-- **Déceler le texte caché.** La page de vérification pourrait refuser un PDF dont du texte est invisible (mode de rendu 3) ou recouvert, ce que markpage ne produit jamais : cela fermerait l'attaque du texte caché. À évaluer avec pdf.js.
-- **La stabilité des extracteurs** dans la durée : une suite de tests qui hache le corpus de markpage avec Poppler et pdf.js, à chaque nouvelle version de l'un ou de l'autre.
-- **Une application de vérification** qui lit le code QR elle-même, contre les faux vérificateurs.
+- **Le nom.** « Sceau » (`seal`), ou « cachet », que eIDAS emploie déjà.
+- **La taille du code** : à mesurer sur les modèles réels ; si un sceau type dépasse la version 15, réduire les champs ou abréger les étiquettes par type de document.
+- **Le journal** : son hébergement (un dépôt de l'organisation GRAME), l'inscription des émetteurs, sa réplication par des tiers.
+- **Sceau et PAdES dans le même fichier** : l'ordre des deux, ou une passe unique.
+- **Une application de vérification**, qui lit le code elle-même et retient les émetteurs déjà vus.
 
 # Phases
 
 ```tsv
 Phase	Contenu	Ce qu'on peut faire ensuite
-1. Sceller et vérifier	le bloc seal et les champs ; l'extraction, la normalisation et le tamponnage ; markpage seal keygen, pdf --seal, seal verify, seal text ; la page markpage.org/v, avec le dépôt du PDF ; le fichier de clés et la révocation ; la suite de tests des extracteurs	une association scelle ses factures et ses reçus depuis le CLI ; n'importe qui les vérifie avec un téléphone, et tout leur texte avec le PDF
-2. Le registre et l'application	seals.jsonl dans le dépôt des documents ; la clé non exportable dans le navigateur ; Exporter ▸ PDF scellé ; l'action GitHub	le trésorier scelle depuis markpage.org ou en poussant un document
-3. PAdES	la signature du PDF avec un certificat, locale puis à distance (API CSC)	un cachet électronique au sens d'eIDAS, pour qui en a besoin
+1. Sceller et vérifier	le bloc seal, le type et les champs bornés ; l'emplacement réservé et l'empreinte des octets ; CBOR, base32, l'identifiant ; markpage seal keygen, pdf --seal --register, seal verify ; la page markpage.org/v avec le scan dans la page, la confirmation active et le dépôt du PDF ; la grammaire du domaine ; le fichier de clés, la révocation par identifiant	une association scelle depuis le CLI ; n'importe qui vérifie avec un téléphone, et le fichier entier avec le PDF
+2. Le journal et la signature hors du CLI	le journal public des clés et des identifiants, l'alerte à l'émetteur, la copie des clés ; la clé compromise ; la signature sur une origine dédiée ; l'action GitHub en environnement protégé	l'antidatage et le domaine repris sont fermés ; le trésorier scelle depuis markpage.org ou par une action relue
+3. PAdES	la signature du PDF avec un certificat, et sa combinaison avec le sceau	un cachet électronique au sens d'eIDAS, pour qui en a besoin
 ```
