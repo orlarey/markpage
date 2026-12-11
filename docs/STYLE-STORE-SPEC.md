@@ -232,7 +232,11 @@ Acme SA — 12 rue des Forges — 69007 Lyon
 ```
 ````
 
-*Nouveau document ▸ Depuis un modèle…* copie le modèle et ses ressources : dans l'application, les ressources entrent dans le magasin d'images du document (`img://`) ; dans VS Code et le CLI, elles sont copiées à côté du fichier créé, et les chemins réécrits. Le document créé appartient à l'utilisateur : il ne suit plus le modèle, seul son style suit le magasin.
+*Nouveau document ▸ Depuis un modèle…* copie le modèle et ses ressources : dans l'application, les ressources entrent dans le magasin d'images du document (`img://`) ; dans VS Code et le CLI, elles sont copiées à côté du fichier créé, et les chemins réécrits. Le document créé appartient à l'utilisateur : c'est un document ordinaire, qui ne garde aucun lien avec le modèle, et dont on modifie le logo ou l'adresse comme le reste. Il est figé avec le style que le modèle nomme (section *La version*) ; un nouveau courrier, créé depuis le modèle à jour, aura le papier à en-tête à jour.
+
+::: note [Pourquoi deux objets]
+Le style fixe l'**apparence** (page, polices, couleurs, appareil courant) ; on le nomme, et le document peut le suivre. Le modèle fixe un **contenu de départ** (logo, adresse, mentions, champs) ; on le copie, et la copie appartient à l'utilisateur. Qu'un courrier déjà écrit garde le papier à en-tête de sa date est voulu : c'est un document daté. Le découpage permet aussi au style de rester une donnée plate, sans ressource, donc sûre à suivre (section *Sécurité*).
+:::
 
 **Des ressources.** Les fichiers de `assets/`, désignés par les modèles par un chemin relatif. Formats admis : SVG, PNG, JPEG, WebP, et PDF pour un fond de page (`::: background`).
 
@@ -289,7 +293,7 @@ Suivre le magasin — *sans `@ref`*
 :   Le style suit la branche par défaut. Le document se rend avec la dernière version publiée ; markpage vérifie au plus une fois par jour, et à l'ouverture d'un document, que le fichier n'a pas changé (par l'empreinte de l'index), et le relit sinon. C'est l'usage courant : une correction du designer atteint tous les documents.
 
 Figer — *avec `@étiquette` ou `@commit`*
-:   Le style est celui de cette version, pour toujours ; il se garde en cache sans jamais être relu. C'est l'usage d'un document qu'on archive ou qu'on doit pouvoir rendre à l'identique dans un an : une facture, un contrat, un rapport remis. Un modèle de facture nomme donc son style avec une étiquette.
+:   Le style est celui de cette version, pour toujours ; il se garde en cache sans jamais être relu. C'est l'usage d'un document qu'on archive ou qu'on doit pouvoir rendre à l'identique dans un an : une facture, un contrat, un rapport remis. **Un modèle nomme son style avec une étiquette** : un document créé depuis un modèle est donc figé tout entier, contenu et style, et reste cohérent. Sans étiquette, un ancien courrier rendu de nouveau mêlerait le style d'aujourd'hui et le logo d'hier. `markpage store check` refuse un modèle dont le style n'est pas figé.
 
 Un magasin publie ses versions par étiquettes (`v1`, `v2`…). Le menu Style signale qu'une version plus récente existe pour un style figé ; il ne change jamais un document de lui-même. Le PDF produit garde la provenance de son style (le nom qualifié et le commit) dans ses métadonnées, et `markpage check` l'affiche.
 
@@ -333,7 +337,7 @@ CLI	l'option --store propriétaire/dépôt, répétable, ou la variable MARKPAGE
 :   refait `index.json` à partir des fichiers ; fait la vignette de chaque style (la première page d'un document témoin, toujours le même, rendu avec ce style) et de chaque modèle (sa première page) ; ajoute aux `versions` d'un style la version précédente quand son fichier a changé.
 
 `markpage store check <dossier>`
-:   vérifie le manifeste ; que chaque style se lit, se valide (section *Sécurité*) et emploie un format connu ; que ses polices sont déclarées ou dans le catalogue ; que chaque modèle nomme un style du magasin et que ses ressources existent ; puis passe chaque modèle à `markpage check` (pagination et conservation du contenu).
+:   vérifie le manifeste ; que chaque style se lit, se valide (section *Sécurité*) et emploie un format connu ; que ses polices sont déclarées ou dans le catalogue ; que chaque modèle nomme un style du magasin, figé par une étiquette, et que ses ressources existent ; puis passe chaque modèle à `markpage check` (pagination et conservation du contenu).
 
 **Depuis l'atelier, ensuite.** *Publier dans un magasin…* écrit le compilé, la source et la vignette en **un seul commit**, par l'API Git de GitHub, comme fauststore (`STORE-SPEC.md`, *Le commit*) : la branche, les blobs, l'arbre, le commit, la branche avancée sans forcer, et tout recommencé si elle a bougé entre-temps. Il faut un jeton à droits limités, pour le seul dépôt du magasin, avec la permission *Contents : lecture et écriture* ; markpage sait déjà le demander et le vérifier pour la synchronisation des documents (Réglages ▸ GitHub). Publier une nouvelle version d'un style existant propose de poser une étiquette.
 
@@ -368,7 +372,8 @@ Décisions proposées, à valider :
 Question	Proposition	Raison
 Où vivent les styles diffusés	dans des dépôts GitHub de disposition convenue, avec un manifeste markpage-store.json	pas de serveur ; le versionnement, l'historique et le partage sont ceux de git ; même mécanisme que fauststore
 Le format d'un style	le fichier compilé existant, sans changement, validé contre le schéma de FUNDAMENTAL_STYLE	l'atelier le produit déjà ; un style reste une donnée plate, sans code
-Ce qui accompagne un style	des modèles (des documents markpage) et leurs ressources, dans le même magasin	le logo et la signature sont des blocs du document, pas du style
+Ce qui accompagne un style	des modèles (des documents markpage) et leurs ressources, dans le même magasin ; un document créé depuis un modèle est une copie indépendante	le logo et la signature sont des blocs du document, pas du style ; un courrier garde le papier à en-tête de sa date
+Le style d'un modèle	toujours figé par une étiquette	un document créé depuis un modèle reste cohérent : contenu et style de la même version
 Désigner un style dans un document	le nom qualifié propriétaire/dépôt/clé[@ref], dans document-style	un nom suffit à retrouver le style partout ; les noms courts restent valides
 La version	sans @ref, le magasin est suivi ; avec une étiquette ou un commit, le style est figé et gardé	une correction atteint les documents courants ; un document archivé se rend à l'identique
 Les styles intégrés	le premier magasin, épinglé par chaque version de markpage, jamais masqué par un autre magasin	un seul mécanisme ; note-a4 reste note-a4
@@ -380,7 +385,6 @@ Points ouverts :
 
 - **La place de `@ref`.** À la fin (`acme-sa/styles/facture-a4@v3`), comme proposé, ou après le dépôt (`acme-sa/styles@v3/facture-a4`), ce qui dit mieux que la version est celle du magasin.
 - **Les noms courts des magasins suivis.** Les résoudre (proposé, avec l'avertissement de `check`), ou n'accepter qu'un nom qualifié pour un style de magasin.
-- **Des ressources dans un style.** Un papier à en-tête met un logo sur chaque première page, quel que soit le document. Le faire par un modèle suffit tant que les documents partent du modèle ; un style qui nommerait une ressource du magasin (un fond de première page, un logo dans l'appareil courant) éviterait de recopier le bloc, mais ferait entrer des adresses dans le style. À trancher après la phase 2.
 - **Un code commun avec fauststore.** fauststore 1.x (dans faustmodular, `src/store/`) et la synchronisation de markpage (`src/github.ts`) font les mêmes lectures et le même commit par l'API Git. Extraire une petite bibliothèque commune de transport GitHub, ou garder deux copies.
 - **Le document témoin des vignettes** : un texte fixe, le même pour tous les styles d'une famille, ou un témoin fourni par le magasin.
 - **Le propriétaire du magasin des styles intégrés** : `orlarey/markpage-styles`, ou une organisation (GRAME).
@@ -397,5 +401,5 @@ Phase	Contenu	Ce qu'on peut faire ensuite
 3. Versions	les étiquettes et @ref ; le signal d'une version plus récente ; la provenance dans le PDF et dans check ; les magasins privés avec un jeton de lecture	les documents archivés se rendent à l'identique ; une identité visuelle peut rester privée
 4. Publier depuis l'atelier	le jeton en écriture ; Publier dans un magasin… en un commit ; l'étiquette proposée	le designer ne quitte plus markpage
 5. Les styles intégrés en magasin	orlarey/markpage-styles, épinglé et copié dans le site à la construction ; la suite livrée hors ligne	les styles intégrés évoluent sans nouvelle version de markpage
-6. Plus tard	la découverte par le topic markpage-styles ; les ressources dans un style ; un autre hôte que GitHub	—
+6. Plus tard	la découverte par le topic markpage-styles ; un autre hôte que GitHub	—
 ```
