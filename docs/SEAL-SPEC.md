@@ -11,13 +11,14 @@ language: fr
 ::: toc+
 - **Objet** — rendre vérifiable, avec un téléphone, qu'une facture, un devis ou un reçu vient bien de son émetteur.
 - **Le principe** — deux vérifications : le fichier, octet pour octet ; ou, sur papier, les champs.
-- **Ce qui est signé** — le type, les champs typés et bornés, l'identifiant, l'heure déclarée, l'empreinte.
-- **L'empreinte des octets** — un emplacement réservé, à la syntaxe exacte, qui porte le sceau et son code QR.
-- **Pourquoi pas l'empreinte du texte** — les falsifications qui ont fait abandonner la première version.
+- **Ce qui est signé** — le type, les champs typés, à l'alphabet propre à chaque nature, l'identifiant, l'heure déclarée, l'empreinte.
+- **L'empreinte des octets** — un emplacement réservé, dont le contenu est entièrement déterminé par le sceau.
+- **Pourquoi pas l'empreinte du texte, ni le décodage du dessin** — les deux mécanismes que les revues ont fait abandonner.
 - **Le format** — le payload, le domaine, la clé publiée, la révocation, les règles d'analyse.
-- **Sceller** — un rendu hors ligne, un PDF contrôlé, une clé bien gardée.
-- **Vérifier** — sur une origine dédiée ; le fichier d'abord ; deux verdicts distincts.
+- **Sceller** — un rendu hors ligne, un PDF contrôlé jusque dans ses pixels, des champs relus, une clé bien gardée.
+- **Vérifier** — sur une origine dédiée ; le fichier d'abord ; deux verdicts ; les clés retenues par l'appareil.
 - **Ce que la phase 1 garantit, et ce qu'elle ne garantit pas** — dit sans détour.
+- **Dix ans de conservation** — ce que l'émetteur doit faire pour que ses documents restent vérifiables.
 - **Le journal (phase 2)** — ce qu'il doit établir, et les exigences de sa conception.
 - **Vie privée** — ce que voient markpage, l'émetteur et l'appareil du destinataire.
 - **Le sceau et la signature PAdES**
@@ -43,7 +44,13 @@ Empreinte des octets
 :   Le SHA-256 du fichier PDF, à l'exception d'un emplacement réservé, de taille fixe, où le sceau et son code QR sont écrits après coup.
 
 ::: note [Historique]
-Cette spécification a été revue deux fois par des relecteurs chargés de la casser. La première revue a montré que l'empreinte du **texte** extrait laissait passer des faux visibles (section *Pourquoi pas l'empreinte du texte*) : on hache depuis les **octets**. La seconde n'a pas réussi à forger un fichier scellé, mais a trouvé des failles autour : un journal qui enregistrait des identifiants et non des contenus, une page de vérification sur l'origine de l'éditeur, des sous-domaines et suffixes trompeurs, un verdict « authentique » qui en disait trop, un rendu qui chargeait des ressources distantes au scellement, et un contenu d'emplacement qu'une autre implémentation n'aurait pas reproduit. Cette version les corrige, et sépare ce qui ne demande aucun service (phase 1) du journal (phase 2), qui fera l'objet d'une spécification à part.
+Cette spécification a été revue trois fois par des relecteurs chargés de la casser.
+
+- **La première revue** a montré que l'empreinte du **texte** extrait laissait passer des faux visibles : on hache depuis les **octets**.
+- **La deuxième** n'a pas réussi à forger un fichier scellé, mais a trouvé des failles autour : un journal qui enregistrait des identifiants et non des contenus, une page de vérification sur l'origine de l'éditeur, des sous-domaines et suffixes trompeurs, un rendu qui chargeait des ressources distantes au scellement.
+- **La troisième** non plus, mais elle a montré que la vérification de l'emplacement **par décodage** du dessin laissait le faussaire dessiner, dans un fichier qui obtient « Fichier vérifié », un autre code que celui du sceau. Elle a aussi montré que l'endossement des clés ne protégeait pas d'une reprise du domaine, qu'un code de paiement vectoriel échappait au contrôle du PDF, et que l'alphabet des champs admettait des lettres invisibles.
+
+Cette version remplace le décodage par une **comparaison exacte** et l'endossement seul par les **clés retenues par l'appareil**. Elle contrôle le PDF jusque dans ses pixels et donne à chaque nature de champ son alphabet.
 :::
 
 # Le principe
@@ -54,8 +61,8 @@ sequenceDiagram
   participant D as Domaine de l'émetteur
   participant R as Destinataire
   participant V as v.markpage.org
-  E->>D: publie la clé publique (une fois)
-  E->>E: rend le PDF hors ligne, le contrôle, hache ses octets, signe, écrit le sceau
+  E->>D: publie la clé publique et ses IBAN (une fois)
+  E->>E: rend le PDF hors ligne, le contrôle, relit les champs, hache, signe, écrit le sceau
   E->>R: envoie le PDF (ou le papier)
   R->>V: dépose le PDF (ou scanne le papier depuis la page)
   V->>D: lit la clé publique
@@ -66,7 +73,7 @@ Il y a **deux vérifications**, et la page de vérification ne les confond jamai
 
 ```tsv
 Vérification	Comment	Verdict	Ce qu'il couvre
-du fichier	on dépose le PDF reçu sur v.markpage.org ; la page lit le sceau dans le fichier	« Fichier vérifié »	tout le fichier, octet pour octet : texte, images, liens, mise en page
+du fichier	on dépose le PDF reçu sur v.markpage.org ; la page lit le sceau dans le fichier	« Fichier vérifié »	tout le fichier, octet pour octet : texte, images, liens, mise en page, et le code QR dessiné
 des champs	on scanne le code QR d'un document papier depuis la page v.markpage.org	« Champs vérifiés — le reste du document ne l'est pas »	le type et les champs seulement ; le destinataire les compare au papier
 ```
 
@@ -80,12 +87,12 @@ La confiance repose sur le **domaine** : est authentique ce qui est signé par u
 Élément	Contenu	Rôle
 le type	une valeur d'une liste fermée : facture, devis, avoir, reçu fiscal, attestation, courrier, contrat, autre	une facture et un devis aux mêmes champs ne se confondent pas ; un faussaire ne peut pas écrire dans le type
 les champs	de 1 à 6 triplets (étiquette, valeur, nature)	ce que le destinataire compare, y compris sur papier
-l'identifiant	16 octets aléatoires, tirés au scellement	nomme ce sceau-là : registre, révocation
+l'identifiant	16 octets aléatoires, tirés au scellement	nomme ce sceau-là : registre, révocation, positions de la confirmation de l'IBAN
 l'heure	l'heure du scellement, déclarée par l'émetteur	l'âge du document ; une heure déclarée, que seul le journal pourra garantir
 l'empreinte	SHA-256 des octets du PDF, hors de l'emplacement réservé	le fichier entier
 ```
 
-**La nature d'un champ** est l'une de : `texte`, `référence`, `date`, `montant`, `iban`. Elle dit au vérificateur comment afficher le champ et lequel faire confirmer : un champ `iban` (au plus un) déclenche la confirmation active (section *Vérifier*). Le document déclare type et champs dans son front matter ; c'est le modèle qui les fixe :
+Le document déclare type et champs dans son front matter ; c'est le modèle qui les fixe, et le scelleur les fait relire avant de signer (section *Sceller*) :
 
 ```yaml
 seal:
@@ -93,13 +100,35 @@ seal:
   fields:
     - [Facture, 2026-042, référence]
     - [Montant, "340,00 €", montant]
+    - [Date, 2026-12-11, date]
     - [Client, M. Jean Dupont, texte]
     - [IBAN, FR76 3000 4000 0312 3456 7890 143, iban]
 ```
 
-**Les bornes**, comptées en points de code Unicode après normalisation NFC : étiquette de 1 à 16, valeur de 1 à 40. Caractères admis : lettres et chiffres (catégories Unicode L et N), l'espace U+0020, et `. , ; : ! ? ' ’ « » ( ) / - – € % + & @ #` ; pas d'espace en tête ni en fin, pas deux espaces de suite. Tout le reste est refusé, au scellement comme à la vérification : caractères de contrôle, de mise en forme ou de sens d'écriture, emoji, ✓. Un faussaire ne peut pas écrire dans un champ un faux bandeau « authentique ».
+**La nature d'un champ** fixe son alphabet, sa syntaxe et son affichage. Une valeur qui ne respecte pas sa nature est refusée, au scellement comme à la vérification.
+
+```tsv
+Nature	Valeur admise	Affichage
+iban	lettres majuscules et chiffres ASCII par groupes de quatre séparés d'une espace ; 15 à 34 caractères hors espaces ; clé de contrôle ISO 13616 (modulo 97) exacte ; au plus un champ de cette nature	masqué jusqu'à la confirmation active (section Vérifier)
+montant	chiffres ASCII, les milliers séparés par une espace, une virgule décimale suivie de deux chiffres au plus, puis une espace et « € » ou un code ISO 4217 de trois lettres	tel quel
+date	AAAA-MM-JJ, une date du calendrier grégorien	en toutes lettres : « 11 décembre 2026 »
+référence	lettres et chiffres ASCII, espace, et « - / . _ »	tel quel
+texte	lettres (catégories Unicode L et M, après NFC), chiffres ASCII, l'espace U+0020, et « . , ; : ! ? ' ’ « » ( ) / - – € % + & @ # »	tel quel, isolé dans son sens d'écriture
+```
+
+**Les règles communes** sont comptées en points de code après normalisation NFC :
+
+- l'étiquette suit les règles de `texte`, de 1 à 16 points de code ; la valeur a de 1 à 40 points de code ;
+- pas d'espace en tête ni en fin, pas deux espaces de suite ;
+- les points de code ignorables par défaut (*Default_Ignorable_Code_Point*, dont les « lettres de remplissage » coréennes U+115F, U+1160, U+3164, U+FFA0) sont refusés, comme les caractères de contrôle, de mise en forme ou de sens d'écriture ;
+- un `texte` qui mêle plusieurs écritures doit satisfaire le profil « très restrictif » d'UTS #39 : on écrit « Müller » ou « Дмитрий », pas « Pаypal » avec un а cyrillique ;
+- aucune valeur ne contient une suite qui ressemble à un nom de domaine : des lettres, chiffres ou tirets, un point, puis deux lettres ou plus (`assa-azekka.fr`, `v.markpage.org`).
+
+La version Unicode qui définit ces catégories est celle du format : Unicode 15.1 pour la version 1. Un faussaire ne peut donc écrire dans un champ ni un caractère invisible, ni un chiffre d'une autre écriture dans un IBAN ou un montant, ni un faux bandeau « Vérifié : émis par assa-azekka.fr ».
 
 Règle pour les modèles : **mettre dans les champs ce qu'on falsifie**. Pour une facture ou un devis, le numéro, le montant et l'IBAN ; pour un reçu fiscal, le donateur, le montant, l'année et l'article du CGI ; pour une attestation, la personne et l'objet.
+
+**La taille** : le payload encodé (section *Le format*) a au plus 400 octets, ce qui borne le code QR à la version 18 au niveau de correction M (89 modules de côté). Six champs de 40 caractères accentués et un long domaine peuvent dépasser cette borne : le scelleur le dit, et le modèle raccourcit ses champs.
 
 # L'empreinte des octets
 
@@ -111,40 +140,58 @@ Le sceau fait partie du PDF ; l'empreinte ne peut donc pas porter sur tout le fi
  | …/MarkpageSeal [0 0000001234 0000066770 0000003310]… stream … endstream …%%EOF
 ```
 
-## Le marqueur
+## L'objet du sceau
 
-Le dictionnaire de l'objet graphique (*Form XObject*) qui porte l'emplacement contient exactement les octets ASCII :
+L'emplacement est le contenu d'un objet graphique (*Form XObject*), objet direct du fichier (pas dans un flux d'objets), non compressé, de longueur L = 65 536 octets. Son dictionnaire, haché, s'écrit exactement ainsi, d'un seul tenant, et se termine juste avant l'emplacement :
 
 ```text
-/MarkpageSeal [0 AAAAAAAAAA BBBBBBBBBB RRRRRRRRRR]
+<< /Type /XObject /Subtype /Form /BBox [0 0 W W] /Matrix [s 0 0 s x y] /Length 65536 /MarkpageSeal [0 AAAAAAAAAA BBBBBBBBBB RRRRRRRRRR] >>
+stream
 ```
 
-où `AAAAAAAAAA` est $a$, `BBBBBBBBBB` est $b$ et `RRRRRRRRRR` est $n - b$, chacun en décimal sur **exactement dix chiffres**, complété de zéros à gauche, séparés par une seule espace. Ce dictionnaire est un objet direct du fichier (pas dans un flux d'objets) et précède l'emplacement : il est haché. Les octets `/MarkpageSeal` n'apparaissent **nulle part ailleurs** dans le fichier : le scelleur refuse un document qui les contiendrait (un lien vers une page de ce nom, par exemple), en le disant. L'emplacement est le contenu de cet objet, non compressé, de longueur L = 65 536 octets ; sa matrice (`/Matrix`) et sa boîte (`/BBox`), hachées, placent un module du code QR à l'endroit et à la taille voulus.
+Le dictionnaire tient sur une ligne, suivie de `stream` et d'un octet 0x0A (`nl`) chacun : l'emplacement commence juste après. Les espaces sont uniques ; `W` est un entier écrit sans zéro de tête ; `s`, `x` et `y` sont des nombres décimaux positifs (chiffres, et au plus un point suivi de chiffres).
+
+Les règles :
+
+- **le marqueur** `/MarkpageSeal [0 A B R]` donne $a$, $b$ et $n - b$, chacun en décimal sur exactement dix chiffres, complété de zéros à gauche ;
+- les octets `/MarkpageSeal` n'apparaissent **nulle part ailleurs** dans le fichier : le scelleur refuse un document qui les contiendrait (un lien vers une page de ce nom, par exemple), en le disant ;
+- **la boîte** `/BBox` vaut `[0 0 W W]` avec $W = S + 8$, où $S = 17 + 4V$ est le côté du code QR de version $V$ : le code et sa zone de silence de 4 modules, rien d'autre ;
+- **la matrice** `/Matrix` est une homothétie de rapport $s > 0$ suivie d'une translation, sans rotation ni miroir ;
+- le dictionnaire n'a pas d'autre clé, en particulier ni `/Filter` ni `/Resources`.
 
 ## Le contenu de l'emplacement
 
-L'emplacement a une syntaxe exacte : une ligne de commentaire qui porte l'adresse du sceau, puis un dessin du code QR fait seulement de rectangles en coordonnées entières de modules, puis des espaces jusqu'à L octets.
+Le contenu de l'emplacement est **entièrement déterminé** par trois données : l'adresse du sceau $u$, la version $V$ du code QR et son masque $M$. Il s'écrit :
 
-```ebnf
-gap = "% markpage-seal ", sealUrl, nl, { rect }, "f", nl, { " " } ;
-rect = int, " ", int, " ", int, " ", int, " re", nl ;
-int = digit, { digit } ;
+```text
+% markpage-seal V M https://v.markpage.org/#DATA…
+0 g
+x y w 1 re
+x y w 1 re
+…
+f
+(des espaces jusqu'à L octets)
 ```
 
-`nl` est l'octet 0x0A ; `int` est un entier sans zéro de tête (sauf `0`). Chaque rectangle `x y w h re` couvre des modules noirs, dans un repère dont l'unité est le module et l'origine le coin inférieur gauche de la zone de silence (4 modules autour du code).
+Chaque ligne se termine par l'octet 0x0A, les espaces sont uniques. `V` est un entier de 1 à 18, `M` un chiffre de 0 à 7, et l'adresse suit la grammaire `sealUrl` (section *Le format*) ; tous les entiers s'écrivent sans zéro de tête.
 
-**On ne réencode pas, on décode.** Deux encodeurs de codes QR courants ne choisissent pas toujours le même masque (sur 200 sceaux d'essai, trois bibliothèques n'ont produit le même dessin que 110 fois) : exiger qu'une implémentation reproduise octet pour octet le dessin d'une autre ferait refuser, après une mise à jour, des documents honnêtes qu'on garde dix ans. Le vérificateur fait donc l'inverse : il lit les rectangles, reconstitue la grille des modules, la **décode** comme le ferait un lecteur de codes QR, et exige que le contenu décodé soit exactement l'adresse de la première ligne. Le décodage, lui, n'a qu'un résultat.
+**Le dessin canonique.** On encode $u$ en code QR de version $V$, niveau de correction M, masque $M$, en deux segments : le préfixe `https://v.markpage.org/#` en mode octet, `data` en mode alphanumérique. On obtient une matrice carrée de côté $S$. On la parcourt ligne par ligne, du haut vers le bas, puis de gauche à droite. Chaque suite maximale de modules noirs de la ligne $r$, des colonnes $c$ à $c + w - 1$, donne la ligne `x y w 1 re` avec $x = 4 + c$ et $y = 4 + S - 1 - r$. L'origine est le coin inférieur gauche de la zone de silence, l'unité le module. Les entiers sont écrits sans zéro de tête. Viennent ensuite `f`, puis des espaces jusqu'à L octets.
+
+**On compare, on ne décode pas.** Le vérificateur ne lit pas le dessin. Il prend $V$, $M$ et $u$ dans la première ligne, régénère l'emplacement et exige qu'il soit **identique, octet pour octet**, à celui du fichier.
+
+L'encodage d'une adresse en code QR est déterministe une fois fixés la version, le niveau, le masque et les segments. Deux bibliothèques indépendantes (`qrcode` pour Node, `qrcode` pour Python), ces quatre paramètres imposés, ont produit 60 matrices identiques sur 60 essais. Ce qui variait entre elles, à la deuxième revue, était le choix du masque, que l'emplacement écrit désormais en clair. Le scelleur choisit le masque comme le veut la norme ; le vérificateur ne fait que le relire.
+
+**L'emplacement tient toujours.** À la version 18, une ligne `x y w 1 re` a au plus 14 octets ; une rangée de 89 modules a au plus 45 suites noires ; l'en-tête a moins de 1 000 octets. Le pire cas fait donc moins de 45 × 89 × 14 + 1 000 = 57 070 octets. Sur des payloads de 400 octets, les huit masques donnent au plus 26 871 octets.
 
 ```algorithm "Vérifier l'emplacement d'un PDF"
 Input: les octets P du fichier
 Output: l'adresse u du sceau, ou un refus
 if les octets /MarkpageSeal n'apparaissent pas exactement une fois dans P then « pas un PDF scellé par markpage » end
-lire le marqueur ; if sa syntaxe n'est pas exactement celle du marqueur then « marqueur invalide » end
-(a, b, r) ← ses trois nombres ; if b − a ≠ L or b + r ≠ |P| then « fichier modifié après le scellement » end
-analyser P[a, b) selon la grammaire gap ; if échec then « emplacement invalide » end
-u ← l'adresse de la première ligne
-G ← la grille des modules noirs couverts par les rectangles
-if décoder(G) ≠ u then « le code dessiné n'est pas celui du sceau » end
+lire le dictionnaire qui les contient ; if il ne suit pas exactement ce gabarit, ou si l'emplacement ne commence pas en a then « objet du sceau invalide » end
+(a, b, r) ← les trois nombres du marqueur ; if b − a ≠ L or b + r ≠ |P| then « fichier modifié après le scellement » end
+lire la première ligne de P[a, b) : V, M, u ; if échec, V ∉ [1, 18] or M ∉ [0, 7] then « emplacement invalide » end
+if W ≠ 17 + 4V + 8 then « objet du sceau invalide » end
+if P[a, b) ≠ emplacement(u, V, M) then « le code dessiné n'est pas celui du sceau » end
 return u
 ```
 
@@ -152,14 +199,31 @@ return u
 
 Ce que cela donne :
 
-- **Le fichier est lié tout entier** : texte, polices et leurs tables de correspondance, positions des glyphes, couleurs, images, liens, pièces jointes, formulaires. Un octet changé, une annotation ajoutée, une mise à jour incrémentale (qui allonge le fichier), un réenregistrement : la vérification échoue. La seconde revue l'a éprouvé sur une implémentation d'essai, sans le mettre en défaut.
-- **Le code visible est lié au fichier** : on ne peut pas recoller dans un fichier le sceau d'un autre document, puisque l'adresse de l'emplacement doit être celle dont l'empreinte et la signature correspondent.
-- **La vérification ne lit pas le PDF** : elle cherche une chaîne, lit trois nombres, analyse une grammaire de rectangles, décode une grille et calcule un SHA-256. Pas d'interprète PDF exposé à un fichier piégé.
+- **Le fichier est lié tout entier** : texte, polices et leurs tables de correspondance, positions des glyphes, couleurs, images, liens, pièces jointes, formulaires. Un octet changé, une annotation ajoutée, une mise à jour incrémentale (qui allonge le fichier), un réenregistrement : la vérification échoue. Les deuxième et troisième revues l'ont éprouvé sur des implémentations d'essai, sans le mettre en défaut.
+- **Le code visible est lié au fichier.** Le dictionnaire haché fixe l'endroit, la taille et le cadre du dessin ; le dessin est le seul qui encode $u$ avec la version et le masque écrits. Un faussaire ne peut pas y ajouter un second code, ni dessiner « PAYÉ » dans les modules en comptant sur la correction d'erreurs, ni recoller le sceau d'un autre document : son adresse ne correspondrait plus à l'empreinte et à la signature.
+- **La vérification ne lit pas le PDF** : elle cherche une chaîne, analyse un dictionnaire d'une ligne, régénère un texte et calcule un SHA-256. Pas d'interprète PDF ni de lecteur de codes QR exposés à un fichier piégé.
 - **Le fichier scellé est l'archive.** Un nouveau rendu du même `.md` ne donne pas les mêmes octets ; on vérifie toujours le fichier envoyé.
 
-# Pourquoi pas l'empreinte du texte
+# Pourquoi pas l'empreinte du texte, ni le décodage du dessin
 
-La première version hachait le texte extrait du PDF, normalisé, pour qu'on vérifie avec `pdftotext`. Mais ce qu'un PDF **montre** (des glyphes à des positions) et ce qu'on en **extrait** (le texte Unicode associé) sont deux couches indépendantes. La première revue a produit, avec l'empreinte du texte de l'original : « Règlement à 90 jours » affiché pour « 30 » extrait (table de correspondance truquée) ; « TVA applicable » (le mot « non » en blanc) ; « ‐240,00 € » lu comme un montant négatif (un trait que la normalisation supprimait) ; un reçu fiscal dont la case cochée passe de l'article 200 à l'article 238 bis (glyphes déplacés) ; une annotation qui change l'IBAN. Et des documents honnêtes échouaient selon l'extracteur (un nom en arabe, un emoji). L'empreinte des octets n'a aucun de ces défauts.
+**L'empreinte du texte.** La première version hachait le texte extrait du PDF, normalisé, pour qu'on vérifie avec `pdftotext`. Mais ce qu'un PDF **montre** (des glyphes à des positions) et ce qu'on en **extrait** (le texte Unicode associé) sont deux couches indépendantes. La première revue a produit, avec l'empreinte du texte de l'original :
+
+- « Règlement à 90 jours » affiché pour « 30 » extrait (table de correspondance truquée) ;
+- « TVA applicable » (le mot « non » en blanc) ;
+- « ‐240,00 € » lu comme un montant négatif (un trait que la normalisation supprimait) ;
+- un reçu fiscal dont la case cochée passe de l'article 200 à l'article 238 bis (glyphes déplacés) ;
+- une annotation qui change l'IBAN.
+
+Et des documents honnêtes échouaient selon l'extracteur (un nom en arabe, un emoji).
+
+**Le décodage du dessin.** La version précédente vérifiait l'emplacement en reconstituant la grille des rectangles et en la décodant. La troisième revue a réécrit l'emplacement d'un vrai PDF scellé, à longueur égale :
+
+- un code d'hameçonnage (`markpaqe.org`) occupe la boîte visible ;
+- le vrai code est dessiné au-dessus de la boîte, où le lecteur PDF le coupe ;
+- l'empreinte reste la même et un vérificateur fondé sur jsQR conclut « emplacement correct » ;
+- Poppler n'affiche que le faux code, et c'est lui que lit un téléphone.
+
+Les décodeurs ne s'accordaient pas non plus : sur la même grille, l'un rendait le vrai code, l'autre le faux. La correction d'erreurs laissait écrire « PAYÉ » dans les modules sans changer le contenu décodé. Un décodeur a plusieurs lectures possibles d'un dessin ; une comparaison exacte n'en a qu'une.
 
 # Le format
 
@@ -172,7 +236,7 @@ sealUrl = "https://v.markpage.org/#", data ;
 data = base32 ;
 ```
 
-`data` est l'encodage base32 (RFC 4648, alphabet `A–Z` et `2–7`, majuscules, sans remplissage, forme canonique) du payload suivi de sa signature Ed25519 (64 octets). Le code QR a deux segments : le préfixe en mode octet, `data` en mode alphanumérique (5,5 bits par caractère au lieu de 8). Le payload est une table CBOR (RFC 8949) à clés entières, en encodage déterministe (section 4.2.1) :
+`data` est l'encodage base32 (RFC 4648, alphabet `A–Z` et `2–7`, majuscules, sans remplissage, forme canonique) du payload suivi de sa signature Ed25519 (64 octets). Le payload est une table CBOR (RFC 8949) à clés entières, en encodage déterministe (section 4.2.1), de 400 octets au plus :
 
 ```tsv
 Clé	Nom	Type	Contenu
@@ -188,12 +252,20 @@ Clé	Nom	Type	Contenu
 
 **Règles d'analyse**, identiques pour toute implémentation :
 
-- base32 canonique ; CBOR déterministe, et refusé s'il ne l'est pas ; exactement ces huit clés ; aucune donnée après la signature ; types, longueurs et caractères vérifiés avant tout affichage ;
+- base32 canonique ; CBOR déterministe, et refusé s'il ne l'est pas ; exactement ces huit clés ; aucune donnée après la signature ; types, longueurs, natures et caractères vérifiés avant tout affichage ;
 - un sceau dont `t` dépasse de plus de 24 heures l'heure du vérificateur est refusé ;
-- Ed25519 selon la RFC 8032, vérification stricte : `S` canonique, clés publiques d'ordre faible refusées ; la version 1 est Ed25519 et SHA-256, rien d'autre ;
+- **Ed25519** selon la RFC 8032, vérification sans cofacteur ($[S]B = R + [k]A$). `S` doit être inférieur à l'ordre du groupe, `A` et `R` doivent être des encodages canoniques, et ni `A` ni `R` ne doit être d'ordre faible. C'est la règle de `crypto_sign_verify_detached` de libsodium. La version 1 est Ed25519 et SHA-256, rien d'autre ;
 - un sceau mal formé est refusé en entier, sans affichage partiel.
 
-Un **jeu de vecteurs de test** (clés, payloads, `data`, emplacements, PDF scellés, et autant de cas à refuser) accompagne l'implémentation de référence ; toute autre implémentation doit le passer.
+**Lire un code scanné** : le contenu du code doit être exactement `https://v.markpage.org/#` suivi de caractères base32 et de rien d'autre ; sinon il est refusé, sans être suivi.
+
+Un **jeu de vecteurs de test** accompagne l'implémentation de référence ; toute autre implémentation doit le passer. Il contient :
+
+- des clés, des payloads, des `data` ;
+- des matrices de codes QR et des emplacements pour chaque version et chaque masque ;
+- des PDF scellés ;
+- des fichiers de clés ;
+- autant de cas à refuser.
 
 ## Le domaine
 
@@ -204,11 +276,18 @@ label = alnum, [ { alnum | "-" }, alnum ] ;
 
 `alnum` est une lettre minuscule ASCII ou un chiffre. En outre :
 
-- **pas d'adresse IP ni de nom interne** : la dernière étiquette n'est pas numérique, et le suffixe public de `iss` figure dans la *Public Suffix List* (section ICANN ou section privée), dans une version figée, livrée avec le vérificateur et datée ; `.local`, `.lan`, `.internal`, `.home.arpa` et leurs pareils sont refusés ;
+- **pas d'adresse IP ni de nom interne** : la dernière étiquette n'est pas numérique, et le suffixe public de `iss` figure dans la *Public Suffix List* (section ICANN ou section privée). Cette liste est livrée avec le vérificateur, dans une version datée que nomment les vecteurs de test. `.local`, `.lan`, `.internal`, `.home.arpa` et leurs pareils sont refusés ;
 - un nom internationalisé s'écrit sous sa forme ASCII (`xn--…`) et s'affiche ainsi, avec un avertissement ;
-- **un sous-domaine doit être délégué** : si `iss` n'est pas son propre domaine enregistrable (au sens de cette liste, section privée comprise : `assa-azekka.github.io` l'est, `old.assa-azekka.fr` ne l'est pas), le fichier de clés du domaine enregistrable doit le nommer dans `delegates`. Une entrée DNS oubliée qui pointe vers un hébergement repris ne suffit donc pas à sceller au nom de l'association.
+- **un sous-domaine doit être délégué**. Si `iss` n'est pas son propre domaine enregistrable (au sens de cette liste, section privée comprise : `assa-azekka.github.io` l'est, `factures.assa-azekka.fr` ne l'est pas), le fichier de clés du domaine enregistrable doit le nommer dans `delegates`, **avec les clés** qu'il peut employer. Une entrée DNS oubliée qui pointe vers un hébergement repris ne suffit donc pas à sceller au nom de l'association.
 
-**Lire la clé** : `GET https://<iss>/.well-known/markpage-seal.json`. Le serveur doit répondre avec l'en-tête `Access-Control-Allow-Origin: *`. Les redirections sont suivies, mais l'adresse finale doit rester dans le même domaine enregistrable que `iss` (de `assa-azekka.fr` vers `www.assa-azekka.fr`) ; sinon la clé est refusée. Une note d'hébergement accompagne la spécification : GitHub Pages (le dossier `.well-known` est ignoré par Jekyll sans `include`), Netlify, un hébergement mutualisé.
+**Lire la clé** : `GET https://<iss>/.well-known/markpage-seal.json`.
+
+- **Les en-têtes.** Chaque réponse, redirections comprises, porte l'en-tête `Access-Control-Allow-Origin: *` ; sans lui, le navigateur ne lit pas la réponse.
+- **Les redirections** sont suivies. L'adresse finale doit rester dans le domaine enregistrable de `iss` (de `assa-azekka.fr` vers `www.assa-azekka.fr`), ou bien le fichier final doit nommer `iss` dans `aliases` (section *Dix ans de conservation*). Sinon la clé est refusée.
+- **La règle `issuer`** porte sur `iss`, le domaine écrit dans le sceau, quelle que soit l'adresse finale.
+- **La vérification de l'hébergement.** `markpage seal check-host <domaine>` applique ces règles, en-têtes compris, comme le fera la page de vérification.
+
+Une note d'hébergement accompagne la spécification : GitHub Pages (le dossier `.well-known` est ignoré par Jekyll sans `include`), Netlify, un hébergement mutualisé.
 
 ## La clé publiée
 
@@ -218,7 +297,12 @@ label = alnum, [ { alnum | "-" }, alnum ] ;
   "version": 1,
   "issuer": "assa-azekka.fr",
   "name": "Association ASSA-AZEKKA",
-  "delegates": [],
+  "aliases": [],
+  "delegates": [
+    { "domain": "factures.assa-azekka.fr", "keys": ["2026-f1"],
+      "from": "2026-06-01T00:00:00Z" }
+  ],
+  "ibans": ["FR76 3000 4000 0312 3456 7890 143"],
   "keys": [
     { "kid": "2026-1", "alg": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
       "from": "2026-12-01T00:00:00Z", "endorsed": { "by": "2025-1", "sig": "…" } },
@@ -231,11 +315,19 @@ label = alnum, [ { alnum | "-" }, alnum ] ;
 }
 ```
 
-- `issuer` est égal au domaine d'où le fichier est lu ; `name` a au plus 64 caractères, sous les règles des champs, et s'affiche comme ce que l'émetteur dit de lui-même.
-- `from` et `until` sont des instants UTC au format RFC 3339 avec `Z` ; l'intervalle est fermé. Un `kid` n'apparaît qu'une fois.
-- **Une nouvelle clé est endossée par la précédente** : `endorsed.sig` est la signature, par la clé `by`, du triplet (`issuer`, `kid`, `x`) de la nouvelle. Une clé non endossée (la première d'un émetteur, ou une clé publiée par qui a pris le contrôle du domaine sans la clé précédente) est acceptée, mais signalée (section *Vérifier*).
-- `compromised_since`, sur une clé, déclare qu'elle a été volée à cette date. Comme l'heure d'un sceau est déclarée par le signataire, aucune date ne sépare les sceaux honnêtes de ceux du voleur : **en phase 1, tous les sceaux d'une clé compromise sont refusés**. Le journal permettra d'en sauver les sceaux antérieurs (phase 2).
-- **Révocation par identifiant** : `id` en base64url sans remplissage, comparé **après décodage** ; `status` vaut `annulé` ou `remplacé` (le document ne vaut plus), ou `payé` (une facture déjà réglée : contre la relance frauduleuse d'une vraie facture). Publier `payé` est un choix de l'émetteur, qui révèle qu'une facture a été payée à quiconque en a une copie.
+**L'analyse est stricte.** Un fichier dont une clé JSON est en double, dont deux entrées ont le même `kid`, ou dont une entrée de `keys`, `delegates` ou `revoked` est mal formée est **refusé en entier** : « fichier de clés invalide ».
+
+- `issuer` est égal à `iss`. `name` a au plus 64 caractères, sous les règles de `texte` ; il s'affiche comme ce que l'émetteur dit de lui-même.
+- `from` et `until` sont des instants UTC au format RFC 3339 avec `Z` ; l'intervalle est fermé.
+- **Une clé n'est jamais retirée du fichier** : on lui donne un `until`. Retirer une clé rendrait invérifiables tous les documents qu'elle a scellés.
+- **L'endossement** : `endorsed.sig` est la signature, par la clé `by`, du tableau CBOR déterministe `["markpage-seal-endorse-v1", issuer, kid, x, from]` de la nouvelle clé. Une clé portant `compromised_since` n'endosse rien. L'endossement ne prouve rien à qui ne connaît pas déjà la clé `by` : un repreneur du domaine peut publier un faux prédécesseur qui endosse sa propre clé. Il ne sert qu'aux appareils qui ont **retenu** la clé `by` (section *Vérifier*), et au journal en phase 2.
+- `compromised_since`, sur une clé, déclare qu'elle a été volée à cette date. L'heure d'un sceau est déclarée par le signataire, si bien qu'aucune date ne sépare les sceaux honnêtes de ceux du voleur : **en phase 1, tous les sceaux d'une clé compromise sont refusés**. C'est pourtant la seule déclaration honnête après un vol ; donner seulement un `until` laisserait le voleur antidater. Le journal permettra de sauver les sceaux antérieurs (phase 2).
+- **Une délégation** nomme le sous-domaine, les `kid` des clés qu'il peut employer (publiées dans son propre fichier), et sa période. Elle ne se retire pas : on lui donne un `until`.
+- `ibans` (facultatif) : les IBAN de l'émetteur, sous la forme de la nature `iban`. S'il est présent, un champ `iban` qui n'y figure pas donne un verdict rouge : « cet IBAN n'est pas déclaré par l'émetteur ». C'est la parade au modèle compromis qui change l'IBAN (section *Sceller*). Un IBAN figure sur chaque facture : le publier n'expose rien de plus.
+- **Révocation par identifiant** : `id` en base64url sans remplissage, comparé **après décodage**.
+  - `status` vaut `annulé` ou `remplacé` (le document ne vaut plus), ou `payé` (une facture déjà réglée : contre la relance frauduleuse d'une vraie facture).
+  - Une révocation vaut dès sa publication ; `since` est la date que la page affiche.
+  - Publier `payé` est un choix de l'émetteur, qui révèle qu'une facture a été payée à quiconque en a une copie.
 
 ## Le registre
 
@@ -250,82 +342,146 @@ L'émetteur tient la liste de ce qu'il a scellé : `seals.jsonl`, une ligne par 
 ```
 ````
 
-**Un rendu hors ligne.** La revue a montré qu'un rendu qui charge des ressources au moment de sceller fait signer ce que sert un serveur tiers, et non ce que le trésorier a relu. Au scellement, toute requête réseau est interdite. Les images sont des fichiers locaux ; les polices viennent du cache local, rempli à l'avance et vérifié par empreinte ; le style et les modèles d'un magasin sont ceux du commit figé par le document. Une requête qui sortirait de ce cadre interrompt le scellement.
+**Un rendu hors ligne.** Un rendu qui charge des ressources au moment de sceller fait signer ce que sert un serveur tiers, et non ce que le trésorier a relu. Au scellement, toute requête réseau est donc interdite :
 
-**Un PDF contrôlé.** Avant de hacher, le scelleur vérifie que le PDF ne contient ni JavaScript, ni action d'ouverture, ni pièce jointe, ni contenu optionnel, ni formulaire, ni annotation autre que des liens, et qu'aucune autre image de code QR de paiement n'est dans le modèle (un code SEPA, par exemple, qu'un faussaire voudrait faire passer pour celui de l'émetteur). Un PDF ainsi contrôlé s'affiche de la même façon dans tous les lecteurs.
+- les images sont des fichiers locaux ;
+- les polices viennent du cache local, rempli à l'avance et vérifié par empreinte ;
+- le style et les modèles d'un magasin sont ceux du commit figé par le document.
+
+Une requête qui sortirait de ce cadre interrompt le scellement.
+
+**Un PDF contrôlé, dans sa structure et dans ses pixels.** Le scelleur vérifie d'abord la structure du PDF, avant de hacher :
+
+- ni JavaScript, ni action d'ouverture, ni pièce jointe, ni contenu optionnel, ni formulaire ;
+- pas d'annotation autre que des liens ;
+- l'objet du sceau dessiné une seule fois, et rien par-dessus.
+
+Il **rend ensuite chaque page en image** et y cherche tous les codes 2D (QR, DataMatrix, Aztec, PDF417), dessinés en image ou en tracés vectoriels. Un code SEPA ou un autre code de paiement fait de tracés n'est pas une image : la troisième revue en a fait passer un, qu'un contrôle des seules images ne voyait pas. Le scelleur refuse tout code autre que celui du sceau. Seule exception, un code de paiement SEPA (EPC) : il est admis si son IBAN est celui du champ `iban` et son montant celui du champ `montant`.
+
+**Des champs relus.** Le modèle fixe les champs, et un modèle compromis (un jeton d'écriture volé sur le dépôt de modèles) peut changer l'IBAN à la fois dans le texte et dans `seal:`. Le scelleur affiche donc le type et les champs, et demande de les confirmer avant de signer. Un IBAN absent du registre et de `ibans` est signalé : « cet IBAN n'a jamais été scellé ».
 
 ```algorithm "Sceller un document"
 Input: la source m, la clé privée k (identifiant kid), le domaine iss
 Output: le PDF scellé
-(type, f) ← le type et les champs de seal ; vérifier les bornes
-P ← rendre m hors ligne, avec l'objet du sceau et son emplacement de L espaces ; contrôler P
+(type, f) ← le type et les champs de seal ; vérifier natures, alphabets et bornes
+id ← 16 octets aléatoires ; t ← maintenant
+ℓ ← la longueur de CBOR{v: 1, iss, kid, id, t, type, f, h} pour un h quelconque de 32 octets ; if ℓ > 400 then refuser end
+V ← la plus petite version, au niveau M, qui contient une adresse de ℓ + 64 octets encodés
+P ← rendre m hors ligne, avec l'objet du sceau, sa boîte [0 0 S+8 S+8] et un emplacement de L espaces ; contrôler la structure de P
+rendre chaque page de P en image ; if un code 2D autre que l'emplacement du sceau, ou un code EPC discordant then refuser end
+afficher type et champs, signaler un IBAN nouveau ; if non confirmé then refuser end
 if les octets /MarkpageSeal apparaissent ailleurs que dans le marqueur then refuser end
 écrire le marqueur [0 a b n−b]
-h ← SHA256(P[0, a) ‖ P[b, n))
-id ← 16 octets aléatoires ; t ← maintenant
-p ← CBOR{v: 1, iss, kid, id, t, type, f, h} ; s ← Ed25519.sign(k, p)
-u ← "https://v.markpage.org/#" ‖ base32(p ‖ s)
-P[a, b) ← "% markpage-seal " ‖ u ‖ nl ‖ les rectangles du code QR de u ‖ "f" ‖ nl ‖ des espaces
+h ← SHA256(P[0, a) ‖ P[b, n)) ; p ← CBOR{v: 1, iss, kid, id, t, type, f, h}
+s ← Ed25519.sign(k, p) ; u ← "https://v.markpage.org/#" ‖ base32(p ‖ s)
+M ← le masque que choisit la norme pour u en version V
+P[a, b) ← emplacement(u, V, M)
 vérifier P comme le ferait le vérificateur ; ajouter (id, t, type, f, h) au registre
 return P
 ```
 
+La boîte dépend de la version, et la boîte est hachée. Mais la longueur du payload ne dépend pas de la valeur de l'empreinte (32 octets) ni de celle de la signature (64 octets) : on la connaît avant de rendre, donc la version aussi. Le masque, lui, dépend du contenu de l'adresse ; il est écrit dans l'emplacement, qui n'est pas haché.
+
 **Les commandes**, en phase 1 :
 
 `markpage seal keygen --issuer assa-azekka.fr`
-:   crée la paire de clés : la clé privée chiffrée (ci-dessous), et le fichier `markpage-seal.json` à publier ; avec `--endorse <ancienne clé>`, endosse la nouvelle.
+:   crée la paire de clés : la clé privée chiffrée (ci-dessous) et le fichier `markpage-seal.json` à publier. Avec `--endorse <ancienne clé>`, il endosse la nouvelle clé.
 
-`markpage pdf facture-2026-042.md --seal ~/.config/markpage/assa.key --register seals.jsonl`
-:   demande la phrase de passe, rend hors ligne, contrôle, hache, signe, écrit le sceau, vérifie le résultat, et ajoute la ligne au registre.
+`markpage pdf facture-2026-042.md --seal assa --register seals.jsonl`
+:   demande la phrase de passe, rend hors ligne, contrôle, fait relire les champs, hache, signe, écrit le sceau, vérifie le résultat, et ajoute la ligne au registre.
 
 `markpage seal verify <fichier.pdf>`
-:   applique la vérification du fichier, comme la page de vérification ; avec `--offline` et un fichier de clés local, sans réseau, en le disant (« révocations non vérifiées »).
+:   applique la vérification du fichier, comme la page de vérification. Avec `--offline` et un fichier de clés local, il travaille sans réseau, en le disant (« révocations non vérifiées »).
 
-**La garde de la clé.** La clé privée est chiffrée par une phrase de passe avec scrypt (N = 2^17, r = 8, p = 1) et AES-256-GCM, dans un format propre et documenté ; le chiffrement PKCS#8 par défaut de Node (PBKDF2, 2 048 itérations) ne suffit pas, une phrase de passe ordinaire se cassant vite si le fichier fuit. Le CLI refuse une clé rangée dans un dépôt Git (elle finirait par y être commise) ou lisible par d'autres utilisateurs. Elle n'est jamais dans le magasin de styles, ni dans un navigateur, en phase 1.
+`markpage seal check-host <domaine>`
+:   vérifie que le fichier de clés est lisible depuis la page : en-têtes, redirections, analyse stricte.
+
+**La garde de la clé.**
+
+- **Le chiffrement.** La clé privée est chiffrée par une phrase de passe avec scrypt (N = 2^17, r = 8, p = 1) et AES-256-GCM, dans un format propre et documenté. La mémoire autorisée doit être fixée explicitement : `crypto.scrypt` de Node refuse ces paramètres avec la limite par défaut. Le chiffrement PKCS#8 par défaut de Node (PBKDF2, 2 048 itérations) ne suffit pas : une phrase de passe ordinaire se casse vite si le fichier fuit.
+- **La phrase de passe.** `keygen` propose une phrase de six mots tirés au hasard et refuse une phrase dont la force estimée est inférieure à 60 bits. Le CLI ne lit la phrase de passe qu'au terminal, jamais dans une variable d'environnement, un argument ou l'entrée standard redirigée : un agent ou un script ne scelle pas à la place du trésorier.
+- **Le rangement.** La clé ne vit que dans `~/.config/markpage/keys/` (dossier en mode 0700, fichier en mode 0600) ; `--seal assa` la désigne par son nom. Le CLI refuse ce dossier s'il est dans un dépôt Git ou un dossier synchronisé connu (Dropbox, iCloud Drive, OneDrive, Google Drive). Un dépôt de fichiers de configuration dont le répertoire Git est ailleurs ne se détecte pas toujours : la documentation le dit.
+- Elle n'est jamais dans le magasin de styles, ni dans un navigateur, en phase 1.
 
 # Vérifier
 
 ## Une origine dédiée
 
-La page de vérification est servie depuis **sa propre origine**, `v.markpage.org`, et non depuis markpage.org : l'éditeur ouvre des documents venus de liens et rend du Mermaid et du MathJax, et une faille de script dans l'éditeur ne doit pas pouvoir toucher la vérification (empoisonner la liste des émetteurs déjà vus, scripter la page). Elle est hébergée là où l'on peut poser de vrais en-têtes HTTP, ce que GitHub Pages ne permet pas : une politique de sécurité de contenu stricte, sans script tiers ni statistiques ; `frame-ancestors 'none'` ; aucun contenu d'utilisateur ; aucun stockage partagé avec markpage.org.
+La page de vérification est servie depuis **sa propre origine**, `v.markpage.org`, et non depuis markpage.org. L'éditeur ouvre des documents venus de liens et rend du Mermaid et du MathJax ; une faille de script dans l'éditeur ne doit pas pouvoir toucher la vérification (empoisonner les clés retenues, scripter la page).
+
+La page est hébergée là où l'on peut poser de vrais en-têtes HTTP, ce que GitHub Pages ne permet pas :
+
+- une politique de sécurité de contenu stricte, sans script tiers ni statistiques ;
+- `frame-ancestors 'none'` ;
+- aucun contenu d'utilisateur ;
+- aucun stockage partagé avec markpage.org.
+
+Chaque version de la page est publiée avec l'empreinte de ses fichiers, reproductible depuis les sources ; elle s'installe comme application web.
 
 ## Les deux parcours
 
 **Le fichier d'abord.** On ouvre v.markpage.org et on y dépose le PDF (ou on l'y partage depuis le téléphone). Le fichier ne quitte pas l'appareil. La page applique *Vérifier l'emplacement*, puis *Vérifier le sceau* avec l'adresse trouvée, puis compare l'empreinte. Verdict : **« Fichier vérifié »**.
 
-**Le papier.** On ouvre v.markpage.org soi-même et on scanne le code avec la caméra, depuis la page. La page ne lit que `data`, quelle que soit l'adresse inscrite dans le code : un code qui mènerait à une imitation (`markpaqe.org`) n'a pas d'effet sur ce parcours. Verdict : **« Champs vérifiés — le reste du document ne l'est pas »**.
+**Le papier.** On ouvre v.markpage.org soi-même et on scanne le code avec la caméra, depuis la page. Le code doit avoir exactement la forme `sealUrl` ; un code qui mène ailleurs (`markpaqe.org`) est refusé, et la page le dit. Verdict : **« Champs vérifiés — le reste du document ne l'est pas »**.
+
+**Arrivé par un lien.** Si la page s'ouvre avec un fragment (un appareil photo qui a suivi le code, ou un lien reçu), elle ne donne pas tout de suite le verdict des champs. Elle demande d'abord : « Avez-vous le fichier PDF ? Déposez-le ici. » Ce n'est que si l'on répond qu'on n'a que le papier qu'elle vérifie les champs.
 
 ```algorithm "Vérifier le sceau"
 Input: l'adresse u, et les octets P du fichier s'il a été déposé
 Output: le verdict et ce qu'on affiche
 (p, s) ← base32⁻¹(data de u), les 64 derniers octets étant s ; analyse stricte de p ; if échec then « sceau illisible » end
 if iss viole les règles du domaine then « émetteur invalide » end
-K ← lire la clé de iss, sous les règles de lecture ; if échec then « clé de l'émetteur introuvable » end
-if iss n'est pas enregistrable and iss ∉ délégués du domaine enregistrable then « sous-domaine non délégué » end
+K ← lire le fichier de clés de iss, sous les règles de lecture et d'analyse ; if échec then « clé de l'émetteur introuvable » end
+if iss n'est pas enregistrable and (iss, kid) n'est pas délégué pour t then « sous-domaine non délégué » end
 c ← la clé kid de K ; if c manque or t ∉ [c.from, c.until] then « clé inconnue ou hors de sa période » end
 if c.compromised_since existe then « clé compromise : ce sceau ne peut pas être vérifié » end
 if non Ed25519.verify(c.x, p, s) then « sceau falsifié » end
 if P est donné and SHA256(P[0, a) ‖ P[b, |P|)) ≠ h then « fichier modifié après le scellement » end
 if id ∈ K.revoked then le verdict du statut end
+if K.ibans existe and le champ iban ∉ K.ibans then « IBAN non déclaré par l'émetteur » end
 verdict ← « Fichier vérifié » if P est donné else « Champs vérifiés — le reste du document ne l'est pas »
 if c.until existe then ajouter « clé retirée le … : l'heure de ce document ne peut pas être garantie » end
-if c n'est pas endossée then ajouter « clé non endossée par une clé précédente » end
+ajouter la mention des clés retenues (ci-dessous) ; retenir c pour iss
 ```
 
 **Les statuts** : `annulé` et `remplacé` donnent un verdict rouge, « ce document ne vaut plus » ; `payé` donne un verdict orange, « facture déjà réglée le … : ne la payez pas une seconde fois ».
 
+**Un fichier modifié.** Le verdict « fichier modifié après le scellement » est rouge. Si le sceau qu'il porte est lui-même authentique, la page affiche aussi ses champs : « le sceau est authentique, mais le fichier n'est pas celui que l'émetteur a scellé ; comparez les champs, et redemandez le fichier original à l'émetteur ». Certaines passerelles de messagerie et certains lecteurs réenregistrent les PDF, et un document honnête peut ainsi arriver modifié. Si le réenregistrement a fait disparaître le marqueur, la page le dit et propose de scanner le code imprimé.
+
+## Les clés retenues par l'appareil
+
+La page **retient**, dans le stockage de son origine, les clés qu'elle a vues pour chaque domaine. Au contact suivant :
+
+```tsv
+Situation	Mention
+domaine jamais vérifié sur cet appareil	« première vérification de ce domaine sur cet appareil : ni le domaine ni sa clé ne sont encore connus »
+clé déjà retenue pour ce domaine	aucune
+clé nouvelle, endossée par une clé retenue	aucune ; la nouvelle clé est retenue
+clé nouvelle, non endossée par une clé retenue	« nouvelle clé pour ce domaine depuis votre dernière vérification : si vous ne l'attendiez pas, contactez l'émetteur par un autre moyen »
+```
+
+C'est la seule défense de la phase 1 contre la reprise d'un domaine, et elle ne joue qu'à partir de la deuxième vérification : un appareil qui découvre le domaine ne peut rien en savoir. Les clés retenues disparaissent si l'on efface les données du site ; la page fonctionne alors comme au premier contact.
+
 ## Ce que la page affiche, et dans quel ordre
 
-1. le **verdict**, dans sa forme exacte : « Fichier vérifié » ou « Champs vérifiés — le reste du document ne l'est pas », avec ses mentions (clé retirée, clé non endossée) ;
-2. le **domaine** de l'émetteur, en grand, **entier et sans mise en évidence partielle** : une partie en gras ferait lire `assa-azekka.fr` dans `assa-azekka.fr.eu.org` ; une mention neutre « première vérification de ce domaine sur cet appareil » le cas échéant ;
+1. le **verdict**, dans sa forme exacte : « Fichier vérifié » ou « Champs vérifiés — le reste du document ne l'est pas », avec ses mentions (clé retirée, première vérification, nouvelle clé) ;
+2. le **domaine** de l'émetteur, en grand, **entier et sans mise en évidence partielle**. Une partie en gras ferait lire `assa-azekka.fr` dans `assa-azekka.fr.eu.org`. Un émetteur venu par un alias s'affiche « assa-azekka.github.io, devenu assa-azekka.fr » ;
 3. le **type** et l'**âge** (« facture scellée il y a 3 jours, selon l'émetteur ») ;
-4. les **champs**, dans un cadre qui dit qu'ils viennent de l'émetteur ;
+4. les **champs**, dans un cadre qui dit qu'ils viennent de l'émetteur. Chacun est isolé dans son sens d'écriture (`<bdi>`), dans une police qui n'est pas celle des verdicts. Les montants et les références s'affichent tels quels, les dates en toutes lettres ;
 5. le **nom** que l'émetteur se donne, présenté comme tel ;
-6. pour un champ de nature `iban`, une **confirmation active** : « tapez les caractères 6, 13, 19 et 24 de l'IBAN que vous lisez sur le document », positions tirées au hasard à chaque vérification. Comparer 27 caractères à l'œil sur un téléphone n'est pas fiable ; des positions imprévisibles empêchent un faussaire de choisir un IBAN qui ressemble au vrai aux endroits contrôlés.
+6. pour un champ de nature `iban`, la **confirmation active**, décrite ci-dessous.
+
+**La confirmation active de l'IBAN.** Comparer 27 caractères à l'œil sur un téléphone n'est pas fiable.
+
+- **L'IBAN reste masqué** jusqu'à la confirmation (« FR76 •••• •••• •••• •••• •••• ••• ») : on ne peut pas recopier la réponse depuis la page.
+- La page demande : « tapez les caractères 3, 7, 9 et 11 des douze derniers caractères de l'IBAN que vous lisez sur le document ». Les positions sont comptées sur l'IBAN écrit sans espaces.
+- Les quatre positions se tirent dans les douze derniers caractères, ceux du numéro de compte et de sa clé ; un compte ouvert dans la même banque que l'émetteur partage les autres. Le tirage est calculé par $\mathrm{HMAC}(\text{secret de l'appareil}, id)$ : il est imprévisible pour un faussaire et reste le même à chaque rechargement, si bien que recharger la page ne fait pas tirer d'autres positions.
+- **Une réponse fausse** donne un verdict rouge, que l'appareil garde pour ce sceau : « l'IBAN que vous lisez n'est pas celui que l'émetteur a scellé : ne payez pas ».
+- **Une réponse juste** affiche l'IBAN en clair.
 
 # Ce que la phase 1 garantit, et ce qu'elle ne garantit pas
 
-**Elle garantit**, si le verdict est « Fichier vérifié » : que le détenteur d'une clé publiée par ce domaine a scellé exactement ce fichier ; si le verdict est « Champs vérifiés » : qu'il a scellé un document de ce type portant ces champs.
+**Elle garantit**, si le verdict est « Fichier vérifié », que le détenteur d'une clé publiée par ce domaine a scellé exactement ce fichier, code QR compris. Si le verdict est « Champs vérifiés », qu'il a scellé un document de ce type portant ces champs.
 
 **Elle ne garantit pas**, et la page de vérification le dit quand cela s'applique :
 
@@ -334,35 +490,63 @@ Limite	Ce qui se passe	Ce qui la réduit en phase 1	Ce qui la fermera
 l'heure	l'heure d'un sceau est déclarée par l'émetteur : il peut antidater, par exemple un reçu fiscal sur l'année précédente	rien : l'âge affiché est « selon l'émetteur »	le journal (phase 2) : un horodatage tiers
 une clé retirée	un ancien trésorier, ou un vieil ordinateur, garde la clé et scelle des documents datés de sa période	la mention « clé retirée : l'heure ne peut pas être garantie »	le journal : seuls les sceaux enregistrés avant le retrait
 une clé volée	le voleur scelle et antidate	la phrase de passe et scrypt ; la clé déclarée compromise, dont tous les sceaux sont alors refusés	le journal : les sceaux enregistrés avant le vol restent valides
-le domaine repris	site piraté, prestataire, domaine expiré racheté : une clé nouvelle, datée d'aujourd'hui	la mention « clé non endossée » ; la mention de premier contact	le journal : l'historique du fichier de clés, à sens unique, et l'alerte à l'émetteur
-un domaine ressemblant	le faussaire publie sa clé sur assa-azekka-asso.fr	le domaine affiché entier, sans mise en gras trompeuse	rien : c'est au destinataire de connaître le vrai domaine
-un faux vérificateur	le code mène à une imitation de v.markpage.org	vérifier en ouvrant v.markpage.org soi-même	une application de vérification
+le domaine repris	site piraté, prestataire, domaine expiré racheté : le repreneur publie sa clé, et peut l'« endosser » par un faux prédécesseur	rien à la première vérification sur un appareil ; ensuite, la mention « nouvelle clé pour ce domaine »	le journal : l'historique du fichier de clés, à sens unique, et l'alerte à l'émetteur
+le modèle compromis	un jeton d'écriture volé sur le dépôt de modèles change l'IBAN, ou ajoute un code de paiement	les champs relus avant de signer ; l'IBAN nouveau signalé ; les codes 2D cherchés dans les pixels ; la liste ibans du domaine	rien de plus : c'est la garde du dépôt de modèles
+un domaine ressemblant	le faussaire publie sa clé sur assa-azekka-asso.fr, ou sur assa-azekka.netlify.app, gratuitement	le domaine affiché entier, sans mise en gras trompeuse ; la mention de première vérification, qu'un faussaire peut toutefois épuiser par un premier envoi anodin	rien : c'est au destinataire de connaître le vrai domaine
+un faux vérificateur	le code mène à une imitation de v.markpage.org	vérifier en ouvrant v.markpage.org soi-même, ou depuis l'application installée	une application de vérification
+le vérificateur lui-même	qui prendrait le contrôle de v.markpage.org, ou du domaine markpage.org au fil de dix ans, rendrait les verdicts de tous les codes	des versions de la page publiées avec leurs empreintes ; l'application installée ; markpage seal verify, indépendant de la page ; un format public, que tout vérificateur peut lire	des vérificateurs indépendants
 le papier altéré	une ligne changée hors des champs	le verdict « le reste du document ne l'est pas » ; des champs bien choisis	rien : sans le fichier, seuls les champs sont vérifiables
 ```
 
 Le sceau n'a pas de statut juridique propre : ce n'est pas un cachet électronique au sens d'eIDAS, mais une preuve technique qui s'ajoute au document.
 
+# Dix ans de conservation
+
+Une facture se garde dix ans ; son sceau doit rester vérifiable aussi longtemps. Ce qui pourrait le casser, et la règle qui l'évite :
+
+```tsv
+Ce qui casse	Règle
+une clé retirée du fichier	une clé ne se retire jamais : on lui donne un until
+une délégation retirée	une délégation ne se retire jamais : on lui donne un until
+le changement de domaine (de assa-azekka.github.io vers assa-azekka.fr, que GitHub Pages fait par une redirection)	le nouveau fichier nomme l'ancien domaine dans aliases ; la redirection, posée par qui contrôle l'ancien domaine, et l'alias, posé par le nouveau, valent ensemble acte de migration ; le nouveau fichier reprend les anciennes clés
+une redirection sans en-tête CORS	chaque réponse, redirections comprises, porte Access-Control-Allow-Origin ; markpage seal check-host le vérifie
+un hébergement nouveau, absent de la liste des suffixes figée	le vérificateur met sa liste à jour à chaque version ; d'ici là, le domaine est refusé, et la page le dit
+le domaine perdu	rien en phase 1 : un domaine qu'on laisse expirer emporte la vérification de ses documents ; le journal gardera le dernier fichier de clés connu
+```
+
 # Le journal (phase 2)
 
-Les trois premières limites ci-dessus ont la même cause : l'heure d'un sceau n'est garantie par personne. Le journal est un **horodatage tiers**. La seconde revue a montré qu'une conception hâtive n'y suffit pas ; il fera l'objet d'une spécification à part, qui devra satisfaire ces exigences :
+Les trois premières limites ci-dessus ont la même cause : l'heure d'un sceau n'est garantie par personne. Le journal est un **horodatage tiers**. La deuxième revue a montré qu'une conception hâtive n'y suffit pas ; il fera l'objet d'une spécification à part, qui devra satisfaire ces exigences :
 
 - **Enregistrer des contenus, pas des noms.** Le journal enregistre l'empreinte de chaque payload signé, $\mathrm{SHA256}(p)$, et non l'identifiant du sceau : un identifiant est public, et un voleur pourrait le réemployer sous un faux contenu. L'empreinte d'un payload qui contient 16 octets aléatoires ne révèle rien de son contenu.
 - **Enregistrer au moment du scellement.** Le CLI soumet l'empreinte au journal en scellant ; le journal la date. Un sceau est « daté par le journal » si son empreinte y figure à une date proche de `t`.
 - **S'appliquer à toutes les clés.** Après une période de transition, une clé retirée n'est valide que pour les sceaux datés par le journal avant son `until` ; une clé compromise, avant son `compromised_since`.
-- **Garder l'historique des fichiers de clés, à sens unique.** Le journal conserve chaque version du fichier de clés de chaque émetteur inscrit, et le vérificateur n'en accepte que les évolutions monotones : une clé compromise le reste, un `until` ne recule pas, une révocation ne s'annule pas, une clé nouvelle n'est valide qu'à partir de sa première apparition (publiée quelques jours avant de servir, pour ne pas refuser les documents du jour).
+- **Garder l'historique des fichiers de clés, à sens unique.** Le journal conserve chaque version du fichier de clés de chaque émetteur inscrit, et le vérificateur n'en accepte que les évolutions monotones :
+  - une clé compromise le reste ;
+  - un `until` ne recule pas ;
+  - une révocation ne s'annule pas ;
+  - une clé, une délégation ou un alias ne disparaît pas ;
+  - une clé nouvelle n'est valide qu'à partir de sa première apparition ; on la publie quelques jours avant de s'en servir, pour ne pas refuser les documents du jour.
+
+  C'est ce qui donne à l'endossement sa valeur : une clé endossée par une clé que le journal connaissait déjà.
 - **Être vérifiable, pas cru.** Un dépôt Git aux dates de commit déclaratives n'est qu'un tiers de confiance. Le journal est un journal à arbre de Merkle, en ajout seul, dont les points de contrôle sont signés, contresignés par des témoins indépendants et ancrés (OpenTimestamps, ou un horodatage RFC 3161).
 - **Prévenir hors bande.** L'émetteur donne à son inscription un contact qui n'est ni son domaine ni son compte GitHub ; il est prévenu quand son fichier de clés change.
 - **Ne pas refuser les documents antérieurs.** Un sceau scellé avant l'inscription de l'émetteur reste vérifiable, avec la mention « antérieur au journal ».
 - **Ménager la vie privée.** Demander au journal une empreinte lui dit quel document on vérifie ; le vérificateur télécharge plutôt les points de contrôle et une preuve d'inclusion portée par le sceau ou fournie par l'émetteur.
 
-Le journal ne ferme pas tout : qui prend le contrôle du domaine peut encore sceller au jour même. Il le rend visible (clé non endossée, alerte à l'émetteur, historique public).
+Le journal ne ferme pas tout : qui prend le contrôle du domaine peut encore sceller au jour même. Il le rend visible (clé nouvelle non endossée, alerte à l'émetteur, historique public).
 
 # Vie privée
 
 - **markpage ne voit pas les sceaux** : les données sont dans le fragment de l'adresse, que le navigateur n'envoie pas ; un PDF déposé ne quitte pas l'appareil ; la page n'a ni statistiques ni script tiers.
 - **L'émetteur voit chaque vérification** (adresse IP, heure), quand la page lit sa clé ; un faux émetteur aussi, ce qui l'aide à relancer sa victime au bon moment.
-- **L'appareil du destinataire garde les données** : dans l'historique du navigateur si l'on a suivi l'adresse du code, et dans celui de l'application qui a lu le code. Scanner depuis la page l'évite : elle ne met pas les données dans son adresse.
-- **Ce qui est publié** : les identifiants et statuts des documents révoqués ; le statut `payé`, si l'émetteur choisit de le publier.
+- **L'appareil du destinataire garde des données** :
+  - dans l'historique du navigateur, si l'on a suivi l'adresse du code ;
+  - dans l'historique de l'application qui a lu le code ;
+  - dans le stockage de v.markpage.org : les clés retenues, par domaine, et les sceaux dont la confirmation de l'IBAN a échoué.
+
+  Scanner depuis la page évite les deux premiers : elle ne met pas les données dans son adresse.
+- **Ce qui est publié** : les identifiants et statuts des documents révoqués ; le statut `payé`, si l'émetteur choisit de le publier ; les IBAN de `ibans`, déjà imprimés sur chaque facture.
 
 # Le sceau et la signature PAdES
 
@@ -377,7 +561,9 @@ Valeur juridique	preuve technique	cachet électronique avancé ou qualifié (eID
 Coût	nul	le certificat, chaque année
 ```
 
-Les deux reposent sur le même principe pour le fichier. Une signature PAdES ajoutée après le sceau est une mise à jour incrémentale, que la vérification du sceau refuse ; les faire en une seule passe est un point ouvert. Ni l'un ni l'autre ne fait d'une facture une **facture électronique** au sens de la réforme française (Factur-X, UBL ou CII, transmise par une plateforme agréée), obligatoire pour les assujettis à la TVA ; une association non assujettie n'y est pas soumise.
+Les deux reposent sur le même principe pour le fichier. Une signature PAdES ajoutée après le sceau est une mise à jour incrémentale, que la vérification du sceau refuse ; les faire en une seule passe est un point ouvert.
+
+Ni l'un ni l'autre ne fait d'une facture une **facture électronique** au sens de la réforme française : un format Factur-X, UBL ou CII, transmis par une plateforme agréée, obligatoire pour les assujettis à la TVA. Une association non assujettie n'y est pas soumise.
 
 # Décisions, points ouverts, phases
 
@@ -386,20 +572,20 @@ Décisions :
 ```tsv
 Question	Décision	Raison
 L'empreinte	SHA-256 des octets du PDF, hors d'un emplacement à la syntaxe exacte	le fichier entier est lié ; l'empreinte du texte laissait passer des faux
-Le code dans l'emplacement	vérifié en décodant les rectangles dessinés, pas en réencodant	deux encodeurs ne produisent pas le même dessin ; le décodage n'a qu'un résultat
-Le scellement	rendu hors ligne, PDF contrôlé, marqueur unique	on scelle ce qui a été relu, et un PDF qui s'affiche partout pareil
-Le format	CBOR déterministe en base32 ; Ed25519 strict ; règles d'analyse et vecteurs de test	deux implémentations rendent le même verdict
-Ce qui est signé	type d'une liste fermée, champs typés et bornés, identifiant aléatoire, heure, empreinte	rien d'affiché n'est laissé libre au faussaire
-Le domaine	grammaire stricte, liste des suffixes figée, sous-domaines délégués, affichage entier	contre les adresses internes, les sous-domaines repris et les suffixes trompeurs
-La vérification	origine dédiée avec en-têtes ; le fichier d'abord ; deux verdicts ; confirmation active de l'IBAN	le verdict dit exactement ce qui a été vérifié
-La clé	scrypt, hors des dépôts Git ; endossement des nouvelles clés ; clé compromise refusée	une clé qui fuit se casse moins vite ; une rotation se vérifie
+Le code dans l'emplacement	régénéré depuis l'adresse, la version et le masque, et comparé octet pour octet ; boîte et matrice fixées dans le dictionnaire haché	le décodage laissait dessiner un autre code ; à paramètres fixés, l'encodage est déterministe
+Le scellement	rendu hors ligne ; structure contrôlée ; codes 2D cherchés dans les pixels ; champs relus ; marqueur unique	on scelle ce qui a été relu, et seul le code du sceau est dans le document
+Le format	CBOR déterministe de 400 octets au plus, en base32 ; Ed25519 strict, règle de libsodium ; règles d'analyse et vecteurs de test	deux implémentations rendent le même verdict
+Ce qui est signé	type d'une liste fermée, champs dont la nature fixe l'alphabet, identifiant aléatoire, heure, empreinte	rien d'affiché n'est laissé libre au faussaire, pas même un caractère invisible
+Le domaine	grammaire stricte, liste des suffixes figée et datée, sous-domaines délégués avec leurs clés, alias pour migrer, affichage entier	contre les adresses internes, les sous-domaines repris et les suffixes trompeurs ; pour durer dix ans
+La vérification	origine dédiée avec en-têtes ; le fichier d'abord ; deux verdicts ; IBAN masqué jusqu'à la confirmation, positions fixes par appareil	le verdict dit exactement ce qui a été vérifié
+La clé	scrypt, rangée hors des dépôts et des dossiers synchronisés ; jamais retirée ; clés retenues par l'appareil ; clé compromise refusée	une clé qui fuit se casse moins vite ; une clé nouvelle se remarque
 Le temps	déclaré en phase 1, et dit comme tel ; daté par le journal en phase 2	ne pas promettre ce qu'on ne garantit pas
 ```
 
 Points ouverts :
 
 - **Le nom** : « sceau » (`seal`), ou « cachet », que eIDAS emploie déjà.
-- **La taille du code** : à mesurer sur les modèles réels ; viser la version 15 au niveau M, réduire les champs au-delà.
+- **La taille du code** : à mesurer sur les modèles réels ; la borne de 400 octets donne au plus la version 18.
 - **Le partage vers la page** : faire de v.markpage.org une application web installable qui reçoive un PDF partagé depuis le téléphone.
 - **La signature hors du CLI** : depuis une origine dédiée qui calcule elle-même l'empreinte du PDF et en montre un rendu ; ou par une action GitHub dont l'approbation porte sur le PDF rendu. À spécifier après la phase 1.
 - **Sceau et PAdES dans le même fichier.**
@@ -408,7 +594,7 @@ Phases :
 
 ```tsv
 Phase	Contenu	Ce qu'on peut faire ensuite
-1. Sceller et vérifier, sans service	le bloc seal, le type et les champs typés ; le rendu hors ligne et le contrôle du PDF ; l'emplacement, le marqueur, la vérification par décodage ; CBOR, base32, Ed25519 strict, les vecteurs de test ; markpage seal keygen, pdf --seal, seal verify ; la clé scrypt et l'endossement ; v.markpage.org sur une origine dédiée, les deux parcours, les deux verdicts, la confirmation active ; les règles du domaine ; la révocation et les statuts	une association scelle depuis le CLI ; n'importe qui vérifie un fichier en le déposant, ou un papier en le scannant ; l'heure reste déclarée, et c'est dit
+1. Sceller et vérifier, sans service	le bloc seal, le type et les champs typés ; le rendu hors ligne, le contrôle de la structure et des pixels, la relecture des champs ; l'objet du sceau, le marqueur, l'emplacement régénéré ; CBOR, base32, Ed25519 strict, les vecteurs de test ; markpage seal keygen, pdf --seal, seal verify, seal check-host ; la clé scrypt et l'endossement ; v.markpage.org sur une origine dédiée, les deux parcours, les deux verdicts, les clés retenues, la confirmation active ; les règles du domaine, les délégations, les alias ; la révocation, les statuts, la liste ibans	une association scelle depuis le CLI ; n'importe qui vérifie un fichier en le déposant, ou un papier en le scannant ; l'heure reste déclarée, et c'est dit
 2. Le journal	une spécification à part ; l'horodatage tiers des payloads ; l'historique monotone des fichiers de clés ; points de contrôle signés, témoins, ancrage ; l'alerte hors bande	l'antidatage, la clé retirée ou volée sont fermés ; le domaine repris devient visible
 3. La signature hors du CLI	l'origine de signature dédiée ; l'action GitHub à approbation sur rendu	le trésorier scelle depuis markpage.org ou par une action relue
 4. PAdES	la signature du PDF avec un certificat, et sa combinaison avec le sceau	un cachet électronique au sens d'eIDAS, pour qui en a besoin
