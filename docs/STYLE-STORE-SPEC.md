@@ -452,7 +452,7 @@ Points ouverts :
 - **Le document témoin des vignettes** : un texte fixe, le même pour tous les styles d'une famille, ou un témoin fourni par le magasin.
 - **Le propriétaire du magasin des styles intégrés** : `orlarey/markpage-styles`, ou une organisation (GRAME).
 - **Un autre hôte que GitHub**, et la forme d'adresse qu'il demanderait.
-- **Signer les PDF.** Le dépôt privé ne fait que gêner la contrefaçon ; la seule preuve qu'une facture vient bien de l'association est une signature électronique du PDF (PAdES), que le destinataire vérifie. markpage ne sait pas signer ; le CLI le pourrait, avec un certificat de l'organisation.
+- **Prouver l'origine d'un document.** Le dépôt privé ne fait que gêner la contrefaçon ; la preuve qu'une facture vient bien de l'association est l'objet de `SEAL-SPEC.md` : un code QR signé, vérifiable avec un téléphone, et plus tard la signature PAdES du PDF.
 - **Devis et factures calculés.** Un modèle donne la mise en page et les mentions ; il ne calcule pas les totaux (quantité × prix, total, acompte) et ne tient pas la numérotation continue que la loi exige. Des tableaux calculés dans markpage, et un registre des numéros dans le dépôt des documents, sont un autre chantier, hors du magasin.
 
 # Phases
