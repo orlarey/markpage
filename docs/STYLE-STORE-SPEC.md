@@ -23,7 +23,7 @@ language: fr
   - **La version** — suivre le magasin, ou figer une étiquette.
 - **Lire** — un magasin privé avec un jeton en lecture, un magasin public sans compte, puis hors ligne.
 - **Dans l'application, l'extension et le CLI** — ce que voit chacun.
-- **Publier** — à la main et par le CLI d'abord, depuis l'atelier ensuite.
+- **Publier** — à la main et par le CLI d'abord, depuis l'éditeur de style ensuite.
 - **Sécurité** — un style est une donnée, validée avant usage.
 - **Limites** — ce que GitHub impose.
 - **Un cas : l'association ASSA-AZEKKA** — un magasin privé pour le papier à en-tête, les devis, les factures et les rapports.
@@ -67,7 +67,7 @@ Suivre un magasin
 
 ```mermaid
 flowchart LR
-  A["Atelier de style<br/>(le designer)"] -->|.mpstyle.json<br/>.mpstyle-src.json| B["Dépôt GitHub<br/>acme-sa/styles"]
+  A["Éditeur de style<br/>(le designer)"] -->|.mpstyle.json<br/>.mpstyle-src.json| B["Dépôt GitHub<br/>acme-sa/styles"]
   B -->|markpage store build| B
   B -->|lecture sans compte| C["markpage.org"]
   B -->|lecture sans compte| D["Extension VS Code"]
@@ -79,7 +79,7 @@ flowchart LR
 
 # Ce qui existe
 
-**Le fichier de style.** L'atelier (`STYLE-EDITOR-SPEC.md`) et la bibliothèque (`src/style-library.ts`) s'accordent sur un format JSON :
+**Le fichier de style.** L'éditeur de style (`STYLE-EDITOR-SPEC.md`) et la bibliothèque (`src/style-library.ts`) s'accordent sur un format JSON :
 
 ```json
 {
@@ -93,7 +93,7 @@ flowchart LR
 }
 ```
 
-`style` est le style plat (`FUNDAMENTAL_STYLE` : géométrie de page, polices, couleurs, numérotation, appareil courant…), sans aucune ressource : il ne nomme ni image ni fichier. L'identité (`name`, `key`, `author`, `version`, `date`) est dans le conteneur. L'atelier produit aussi un fichier *source*, `<clé>.mpstyle-src.json`, que le designer garde pour reprendre l'édition ; on diffuse le compilé.
+`style` est le style plat (`FUNDAMENTAL_STYLE` : géométrie de page, polices, couleurs, numérotation, appareil courant…), sans aucune ressource : il ne nomme ni image ni fichier. L'identité (`name`, `key`, `author`, `version`, `date`) est dans le conteneur. L'éditeur de style produit aussi un fichier *source*, `<clé>.mpstyle-src.json`, que le designer garde pour reprendre l'édition ; on diffuse le compilé.
 
 **La bibliothèque.** Un document nomme son style par `document-style:`. La bibliothèque cherche ce nom, sans tenir compte de la casse, parmi les styles importés par l'utilisateur (gardés dans le `localStorage` du navigateur) puis parmi les onze styles intégrés (`src/assets/builtin-styles.json`). Un nom inconnu donne `note-a4` et un avertissement. L'extension VS Code emploie la même bibliothèque, sans styles importés ; le CLI, les seuls styles intégrés.
 
@@ -120,7 +120,7 @@ acme-styles/
   styles/
     facture-a4/
       facture-a4.mpstyle.json — le style compilé, celui qu'on applique
-      facture-a4.mpstyle-src.json — la source de l'atelier (facultative)
+      facture-a4.mpstyle-src.json — la source de l'éditeur de style (facultative)
       preview.png — la vignette (facultative, faite par le CLI)
       README.md — sa présentation (facultative)
     lettre-a4/
@@ -211,7 +211,7 @@ L'index décrit le contenu du magasin, pour qu'on le parcoure et qu'on y cherche
 
 # Ce qu'un magasin distribue
 
-**Des styles.** Le fichier compilé, tel que l'atelier le produit, sans changement de format. La source est facultative : la publier permet à un autre designer de reprendre le style dans l'atelier.
+**Des styles.** Le fichier compilé, tel que l'éditeur de style le produit, sans changement de format. La source est facultative : la publier permet à un autre designer de reprendre le style dans l'éditeur de style.
 
 **Des modèles.** Un style ne contient pas de ressource, et ne doit pas en contenir pour rester une donnée plate (section *Sécurité*). Or le papier à en-tête d'une entreprise est d'abord un logo, une adresse, une mention légale, une signature : dans markpage, ce sont des blocs du document (`sender`, `recipient`, `signature`, `::: background`, et les bandes `header` et `footer`). Un magasin distribue donc aussi des **documents modèles**. Une facture modèle nomme son style par son nom qualifié, place le logo dans l'expéditeur, laisse des champs à remplir :
 
@@ -333,7 +333,7 @@ CLI	l'option --store propriétaire/dépôt, répétable, ou la variable MARKPAGE
 
 # Publier
 
-**À la main, d'abord.** Le designer exporte de l'atelier le compilé et la source, les dépose dans `styles/<clé>/`, et pousse. L'action GitHub du dépôt modèle refait l'index ; sans elle, markpage le refait à la lecture.
+**À la main, d'abord.** Le designer exporte de l'éditeur de style le compilé et la source, les dépose dans `styles/<clé>/`, et pousse. L'action GitHub du dépôt modèle refait l'index ; sans elle, markpage le refait à la lecture.
 
 **Par le CLI.** Deux commandes servent à tenir un magasin, en local ou dans l'action GitHub :
 
@@ -343,7 +343,7 @@ CLI	l'option --store propriétaire/dépôt, répétable, ou la variable MARKPAGE
 `markpage store check <dossier>`
 :   vérifie le manifeste ; que chaque style se lit, se valide (section *Sécurité*) et emploie un format connu ; que ses polices sont déclarées ou dans le catalogue ; que chaque modèle nomme un style du magasin, figé par une étiquette, et que ses ressources existent ; puis passe chaque modèle à `markpage check` (pagination et conservation du contenu).
 
-**Depuis l'atelier, ensuite.** *Publier dans un magasin…* écrit le compilé, la source et la vignette en **un seul commit**, par l'API Git de GitHub, comme fauststore (`STORE-SPEC.md`, *Le commit*) : la branche, les blobs, l'arbre, le commit, la branche avancée sans forcer, et tout recommencé si elle a bougé entre-temps. Il faut un jeton à droits limités, pour le seul dépôt du magasin, avec la permission *Contents : lecture et écriture* ; markpage sait déjà le demander et le vérifier pour la synchronisation des documents (Réglages ▸ GitHub). Publier une nouvelle version d'un style existant propose de poser une étiquette.
+**Depuis l'éditeur de style, ensuite.** *Publier dans un magasin…* écrit le compilé, la source et la vignette en **un seul commit**, par l'API Git de GitHub, comme fauststore (`STORE-SPEC.md`, *Le commit*) : la branche, les blobs, l'arbre, le commit, la branche avancée sans forcer, et tout recommencé si elle a bougé entre-temps. Il faut un jeton à droits limités, pour le seul dépôt du magasin, avec la permission *Contents : lecture et écriture* ; markpage sait déjà le demander et le vérifier pour la synchronisation des documents (Réglages ▸ GitHub). Publier une nouvelle version d'un style existant propose de poser une étiquette.
 
 **Découvrir.** Un magasin public porte le *topic* GitHub `markpage-styles` (le dépôt modèle l'a déjà). markpage les liste par `GET /search/repositories?q=topic:markpage-styles` (sans compte : 10 requêtes par minute), avec leur nom, leur description et leurs étoiles.
 
@@ -431,7 +431,7 @@ Décisions proposées, à valider :
 ```tsv
 Question	Proposition	Raison
 Où vivent les styles diffusés	dans des dépôts GitHub de disposition convenue, avec un manifeste markpage-store.json	pas de serveur ; le versionnement, l'historique et le partage sont ceux de git ; même mécanisme que fauststore
-Le format d'un style	le fichier compilé existant, sans changement, validé contre le schéma de FUNDAMENTAL_STYLE	l'atelier le produit déjà ; un style reste une donnée plate, sans code
+Le format d'un style	le fichier compilé existant, sans changement, validé contre le schéma de FUNDAMENTAL_STYLE	l'éditeur de style le produit déjà ; un style reste une donnée plate, sans code
 Ce qui accompagne un style	des modèles (des documents markpage) et leurs ressources, dans le même magasin ; un document créé depuis un modèle est une copie indépendante	le logo et la signature sont des blocs du document, pas du style ; un courrier garde le papier à en-tête de sa date
 Le style d'un modèle	toujours figé par une étiquette	un document créé depuis un modèle reste cohérent : contenu et style de la même version
 Désigner un style dans un document	le nom qualifié propriétaire/dépôt/clé[@ref], dans document-style	un nom suffit à retrouver le style partout ; les noms courts restent valides
@@ -441,7 +441,7 @@ Public ou privé	le magasin d'une organisation est privé ; un magasin de styles
 Lire un magasin privé	par l'API, avec un jeton commun aux postes, limité au dépôt du magasin et à la lecture	un seul secret à distribuer et à révoquer ; s'il fuit, il ne permet que de lire
 Lire un magasin public	sans compte par raw.githubusercontent.com ; l'index vérifié par l'empreinte git de chaque fichier	pas de limite d'API pour lire ; un magasin peut être tenu à la main
 Les documents émis	dans un autre dépôt, par la synchronisation des documents	confidentiels et conservés ; droits distincts de ceux du magasin
-Publier	à la main et par markpage store build, d'abord ; depuis l'atelier en un commit, ensuite	utile dès la première phase, sans écrire de code de publication
+Publier	à la main et par markpage store build, d'abord ; depuis l'éditeur de style en un commit, ensuite	utile dès la première phase, sans écrire de code de publication
 ```
 
 Points ouverts :
@@ -464,7 +464,7 @@ Phase	Contenu	Ce qu'on peut faire ensuite
 1. Lire	le manifeste, l'index et sa vérification ; le nom qualifié et la résolution asynchrone, dans l'application, l'extension et le CLI ; le cache ; suivre un magasin public ou privé, avec le jeton de lecture et l'avertissement d'expiration ; la galerie du menu Style ; la validation des styles ; le dépôt modèle markpage-store-template ; markpage store build et store check	un designer publie des styles à la main ; une organisation les suit, depuis un dépôt privé ; ses documents se rendent sur ses postes
 2. Modèles et polices	les modèles et leurs ressources ; Nouveau document depuis un modèle, dans les trois clients ; les polices déclarées par le magasin ; le lien ?store=	une entreprise diffuse son papier à en-tête, ses factures et ses polices
 3. Versions	les étiquettes et @ref ; le signal d'une version plus récente ; la provenance dans le PDF et dans check	les documents archivés se rendent à l'identique
-4. Publier depuis l'atelier	le jeton en écriture ; Publier dans un magasin… en un commit ; l'étiquette proposée	le designer ne quitte plus markpage
+4. Publier depuis l'éditeur de style	le jeton en écriture ; Publier dans un magasin… en un commit ; l'étiquette proposée	le designer ne quitte plus markpage
 5. Les styles intégrés en magasin	orlarey/markpage-styles, épinglé et copié dans le site à la construction ; la suite livrée hors ligne	les styles intégrés évoluent sans nouvelle version de markpage
 6. Plus tard	la découverte par le topic markpage-styles ; un autre hôte que GitHub	—
 ```

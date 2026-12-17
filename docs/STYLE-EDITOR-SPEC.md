@@ -1,8 +1,8 @@
 ---
-title: Spécification — l'atelier de style (couleur × format × polices × appareil)
+title: Spécification — l'éditeur de style (couleur × format × polices × appareil)
 author: Yann Orlarey
-version: 0.4 (brouillon)
-date: 2026-08-05
+version: 0.5 (brouillon)
+date: 2026-12-17
 ---
 
 > **Statut :** **design exploratoire V1, non figé** — méthodo **pilotée par
@@ -10,8 +10,10 @@ date: 2026-08-05
 > [VOLUMES-SPEC](VOLUMES-SPEC.md). **Compagnon** de
 > [SETTINGS-SPEC](SETTINGS-SPEC.md) (qu'il remplace à terme côté UI),
 > [STACK-SPEC](STACK-SPEC.md) (sérialisation) et [STYLE-SPEC](STYLE-SPEC.md).
-> Rien n'est implémenté ; on **spécifie**. Implémentation partagée appli ↔
-> extension VS Code via [`@orlarey/markpage-render`](../packages/markpage-render/).
+> L'éditeur existe comme maquette (`prototypes/editeur-style.html`), qui compile
+> aussi les styles intégrés ; une partie des champs plats qu'il produit est rendue
+> par markpage (voir [STYLE-ALIGNMENT](STYLE-ALIGNMENT.md), *Séquence*). Il n'est
+> pas encore sur markpage.org : c'est l'objet de la v0.5.
 >
 > **v0.2** affine le principe directeur — « règles algorithmiques » devient
 > **règles génératrices** — et consigne les évolutions issues de **trois nouvelles
@@ -30,10 +32,17 @@ date: 2026-08-05
 > *Identité & distribution*. La section *Sérialisation* (modèle front-matter
 > `document-type`/`color-crans`/`extends`) est **caduque** — supplantée par ce
 > modèle « source → compilateur → artefact plat ».
+>
+> **v0.5** (décembre 2026) renomme l'outil : l'« atelier de style » devient
+> l'**éditeur de style**, publié sur le site comme la page **Style**
+> (`markpage.org/style`), nom identique en français et en anglais. La section
+> *Sur markpage.org* décrit son intégration : le passage avec l'éditeur de texte
+> par la bibliothèque partagée, la source gardée dans la bibliothèque, l'aperçu
+> rendu par markpage, la validation des styles, et quatre phases.
 
 **Objet :** remplacer le système de réglages actuel — jugé **trop complexe**, sa
 double vue *Essentiel / Avancé* ne fonctionnant pas en termes d'UX — par un
-**atelier de style** reposant sur **peu de primitives** et des **règles
+**éditeur de style** reposant sur **peu de primitives** et des **règles
 génératrices**. Le résultat tient en une phrase :
 
 > un **style** = une **carte de couleurs** × un choix de **galerie-formats** × un
@@ -47,7 +56,8 @@ génératrices**. Le résultat tient en une phrase :
 - **Axe format — la galerie de documents** — gabarits, fixé vs ajustable.
 - **Axe polices — la galerie de paires** — paires curées, taille de base.
 - **Axe appareil — l'appareil courant** — running materials, zones, pile → séquence, miroir.
-- **L'atelier** — sélection partagée, aperçu unifié, nommage du style, identité & distribution.
+- **L'éditeur de style** — sélection partagée, aperçu unifié, nommage du style, identité & distribution.
+- **Sur markpage.org** — la page Style, le passage avec l'éditeur de texte, l'aperçu rendu par markpage, la validation, les phases.
 - **Évolutions depuis les maquettes** — le principe unifiant et ce qui a bougé depuis la v0.1.
 - **Sérialisation** — branchement sur la pile de documents.
 - **Invariants** — I1–I7, le contrat.
@@ -90,14 +100,14 @@ L'édition du **contenu** et la conception du **style** deviennent deux outils
 distincts.
 
 ::: columns
-**L'éditeur (contenu)**
+**L'éditeur de texte (contenu)**
 
 On écrit du Markdown. Le seul contrôle de style est **un menu : choisir un style
 par son nom**. Zéro bouton de style. Degrés de liberté côté rédaction : **1**.
 
 ---
 
-**L'atelier (style)**
+**L'éditeur de style (style)**
 
 Un **contenu figé** (un spécimen montrant toutes les constructions). On **clique
 un élément** pour régler ses propriétés en direct. Toute la richesse vit ici,
@@ -121,7 +131,7 @@ réponse que pour la **couleur** — le seul axe vraiment *continu et relationne
 | **La galerie** | format, polices | choix **discrets et corrélés** qu'on reconnaît d'un coup d'œil |
 
 ::: note
-Ne pas forcer l'uniformité entre axes est *précisément* ce qui rend l'atelier
+Ne pas forcer l'uniformité entre axes est *précisément* ce qui rend l'éditeur de style
 simple. Chaque axe réduit les degrés de liberté à sa manière : la couleur par
 **regroupement**, les polices et le format par **choix dans un catalogue**, les
 tailles (quand elles restent réglables) par **règle générative**.
@@ -179,7 +189,7 @@ flowchart TB
     subgraph editor["Éditeur — contenu"]
         MD["Markdown"] --> pick["Choisir un style<br>(par son nom)"]
     end
-    subgraph atelier["Atelier — style"]
+    subgraph atelier["Éditeur de style"]
         col["Carte couleur"]
         fmt["Galerie formats"]
         fnt["Galerie polices"]
@@ -193,7 +203,7 @@ flowchart TB
 ```
 
 Le côté contenu prend **un** style par son nom ; ce nom **encapsule** les trois.
-L'atelier est là où ce style se **compose** à partir des trois sélecteurs.
+L'éditeur de style est là où ce style se **compose** à partir des trois sélecteurs.
 
 ---
 
@@ -430,15 +440,15 @@ dès qu'une de ses zones est non vide (aucune case en-tête / pied à cocher).
 
 ---
 
-## L'atelier
+## L'éditeur de style
 
-L'atelier réunit les trois sélecteurs sur le **même document figé**, reliés par
+L'éditeur de style réunit les trois sélecteurs sur le **même document figé**, reliés par
 deux mécanismes :
 
 Sélection partagée
 :   Cliquer un élément sur **une** carte le met en évidence sur les autres et
     affiche sa fiche complète (couleur, police, taille). C'est la **colle** qui
-    fait d'un tas de sélecteurs un atelier cohérent — toute carte future
+    fait d'un tas de sélecteurs un outil cohérent — toute carte future
     (espacement, blocs) s'y branche pareil.
 
 Aperçu unifié
@@ -454,11 +464,11 @@ aperçu **persistant** à droite.
 ### Identité & distribution
 
 Dès lors que des designers **produisent et diffusent** des styles, un style porte
-une **identité** éditable dans l'en-tête de l'atelier : **nom**, **auteur**,
+une **identité** éditable dans l'en-tête de l'éditeur de style : **nom**, **auteur**,
 **version**, **date**. Ces champs décrivent le style, pas son rendu (voir
 [STYLE-ALIGNMENT](STYLE-ALIGNMENT.md) — *Identité du style et distribution*).
 
-L'atelier expose **deux formats de fichier**, reflet direct de la compilation à
+L'éditeur de style expose **deux formats de fichier**, reflet direct de la compilation à
 sens unique :
 
 Source — *ré-éditable*
@@ -475,6 +485,231 @@ Le nom de fichier **dérive du nom** du style (slug, accents dépliés) — fini
 opaque. L'**attribution** (`author`/`version`/`date`) voyage dans le conteneur du
 compilé, relue et conservée par markpage ; la préservation **intégrale** passe par
 le format source. Principe : **diffuser l'artefact, garder la source.**
+
+---
+
+## Sur markpage.org
+
+Cette section (v0.5, décembre 2026) décrit comment l'éditeur de style quitte
+`prototypes/` pour devenir une page du site, que chacun peut employer.
+
+### Le constat
+
+L'éditeur existe, mais seulement comme maquette, hors du site :
+
+```tsv
+Point	Constat (17 décembre 2026)
+Déploiement	prototypes/editeur-style.html n'est pas publié : le build Vite n'a que trois entrées, index, demo et showcase
+Fonctions	cinq facettes (Couleur, Polices, Pages, Appareil, Blocs) ; export de la source et du compilé ; réouverture de la source ; « Nouveau depuis… » sur les six archétypes
+Aperçu	un dessin de la maquette (renderArtefact), pas un rendu markpage : deux rendus qui peuvent diverger
+Rôle actuel	son compileStyle compile les onze styles intégrés : npm run build:styles pilote la maquette dans un Chromium sans affichage
+Côté markpage	le menu Style choisit, importe, exporte et supprime un style, par fichier ; il ne crée ni ne modifie de style
+Validation	parseStyleFile ne vérifie pas le contenu d'un style (style as FundamentalStyle), alors que ses valeurs entrent dans le CSS du rendu (inlineCss)
+Public visé	interface en français seulement, sans i18n ; aucune règle @media, donc rien pour un petit écran
+Polices	l'aperçu charge sa propre liste de Google Fonts, et ET Book depuis un CDN ; markpage a son catalogue et embarque ET Book
+```
+
+### Une page à part : Style
+
+L'éditeur de style devient une **page distincte du site**, nommée **Style** dans
+les deux langues :
+
+- le fichier `style.html`, quatrième entrée du build Vite ; GitHub Pages le sert
+  aussi sans extension, à `markpage.org/style` (à vérifier au premier
+  déploiement) ;
+- son nom est celui du bouton qui ouvre déjà la bibliothèque de styles dans la
+  barre d'outils (`toolbar.docstyle`, « Style » en français comme en anglais) :
+  le menu Style mène à la page Style.
+
+Une page à part, et non un panneau de l'éditeur de texte, pour trois raisons :
+
+- c'est le principe des **deux surfaces** (I7) : on écrit dans l'éditeur de
+  texte, on dessine un style dans l'éditeur de style ;
+- markpage ne gagne pas d'interface d'édition de style (A4 de
+  [STYLE-ALIGNMENT](STYLE-ALIGNMENT.md)) ;
+- les instruments (carte, double page, zones de l'appareil) demandent toute la
+  largeur de l'écran.
+
+Sur la **même origine**, les deux pages partagent le stockage du navigateur, donc
+la bibliothèque de styles (`markpage:style-library`) : passer de l'une à l'autre
+ne demande plus de télécharger un fichier puis de l'importer.
+
+### Le passage entre l'éditeur de texte et Style
+
+Le menu Style de l'éditeur de texte gagne deux entrées ; la page Style, deux
+boutons :
+
+Nouveau style…
+:   Ouvre `/style?from=<clé>`, l'éditeur de style partant du style du document
+    courant.
+
+Modifier ce style…
+:   Ouvre `/style?edit=<clé>`. L'entrée n'est active que si le style a une source
+    (section suivante).
+
+Enregistrer dans ma bibliothèque
+:   Compile, valide, puis range le style dans la bibliothèque, avec sa source.
+
+Essayer sur mon document
+:   Enregistre, puis demande à l'éditeur de texte de poser
+    `document-style: <clé>` dans le document courant.
+
+Deux canaux relient les onglets, tous deux propres à l'origine :
+
+- l'événement **`storage`**, que le navigateur émet dans les autres onglets quand
+  la bibliothèque change : l'éditeur de texte relit la bibliothèque, met à jour
+  le menu Style et refait le rendu si le style du document a changé ; aujourd'hui,
+  l'éditeur de texte n'écoute pas cet événement ;
+- un **`BroadcastChannel('markpage')`** pour la demande d'application, message
+  `{ type: 'apply-style', key }` ; l'éditeur de texte qui le reçoit pose la clé
+  dans le front matter du document courant. Sans onglet de l'éditeur ouvert, le
+  bouton ouvre `/?apply-style=<clé>`, et l'application pose la clé après
+  confirmation.
+
+```mermaid
+sequenceDiagram
+    participant T as Éditeur de texte
+    participant B as Bibliothèque (localStorage)
+    participant S as Page Style
+    T->>S: Nouveau style… (/style?from=rapport-a4)
+    S->>S: réglages, aperçu
+    S->>B: Enregistrer (compilé + source)
+    B-->>T: événement storage : menu Style à jour
+    S->>T: BroadcastChannel apply-style
+    T->>T: document-style posé, nouveau rendu
+```
+
+### La source dans la bibliothèque
+
+Le compilé ne se rouvre pas (A2). Pour que « Modifier ce style… » existe, une
+entrée de la bibliothèque garde, à côté du compilé, la **source** de l'éditeur :
+
+```adt
+NamedStyle ::= { key, name, style, meta?, source? }
+source     ::= { "markpage-style-src": 1, meta, state }   (* l'état génératif entier *)
+```
+
+- **Les styles intégrés** ont leur source dans `archetypes/<archétype>.mpstyle-src.json`,
+  une par archétype, le format de page étant refait pour chaque taille :
+  « Modifier » sur `rapport-a4` ouvre l'archétype *rapport* au format A4.
+- **Un style intégré n'est jamais remplacé.** Enregistrer sous la clé d'un style
+  intégré est refusé ; la page propose « <nom> (copie) ». Un style importé garde le
+  droit de masquer un style intégré, comme aujourd'hui, parce que c'est un choix
+  explicite.
+- **Un style importé sans source** reste utilisable mais ne se modifie pas ; le
+  menu Style le dit, et propose « Nouveau style… » à sa place.
+- **L'export** depuis l'éditeur de texte reste celui du compilé, sans la source
+  (*diffuser l'artefact, garder la source*) ; la page Style exporte les deux.
+- **La taille** : un style intégré compilé fait au plus 2,7 Ko, une source
+  d'archétype environ 5 Ko. Le stockage local (de l'ordre de 5 Mo par origine)
+  tient plusieurs centaines de styles.
+
+### L'aperçu : le rendu de markpage
+
+Le panneau de droite affiche un document **rendu par markpage**, et non plus un
+dessin de la maquette :
+
+- par défaut, un **document témoin**, en français et en anglais, qui emploie tous
+  les éléments du roster : couverture, titres h1 à h4, corps, notes, code,
+  formules, tableau, encadré, citation, schéma, légende, plus assez de pages pour
+  montrer le recto, le verso, un saut de chapitre et l'appareil courant ;
+- au choix, le **document courant** de l'éditeur de texte, transmis à l'ouverture
+  de la page ; sans éditeur de texte ouvert, le témoin seul.
+
+Le rendu emploie la page `demo.html`, qui rend déjà un document dans une
+`iframe` pour la vitrine, par la même fonction que l'application (`paginate`,
+donc Vivliostyle) et avec les mêmes polices. Elle accepte aujourd'hui une clé de style (`?style=`) ; elle reçoit en
+plus, par `postMessage`, un style compilé et un texte Markdown. Ce que la page
+Style montre est donc ce que l'éditeur de texte et la CLI produiront.
+
+Un rendu complet prend du temps (à mesurer ; l'objectif est moins d'une seconde
+pour le témoin). Les **instruments** gardent leur retour immédiat, puisqu'ils
+sont schématiques ; l'**aperçu** se recalcule après une pause de 300 ms dans les
+réglages, et le dernier rendu reste affiché pendant le calcul du suivant.
+
+### La validation des styles
+
+Un style est une **donnée**, jamais du code (STYLE-STORE-SPEC, *Sécurité*). Dès
+que des fichiers de style circulent entre personnes, markpage doit les valider
+avant de s'en servir :
+
+```algorithm "Valider un style"
+Input: o, l'objet style d'un fichier, d'une entrée de la bibliothèque ou de la page Style
+Output: le style validé, ou un refus avec le chemin de la valeur fautive
+for each clé k de o do
+  if k n'est pas dans FUNDAMENTAL_STYLE_KEYS then ignorer k end
+  if la valeur de k n'a pas le type attendu, ou sort de ses bornes then
+    return refus, avec le chemin (par exemple styles.h1.color)
+  end
+end
+return le style, réduit aux clés connues
+```
+
+```tsv
+Valeur	Règle
+couleur	#rgb, #rrggbb ou #rrggbbaa, ou un nom de couleur CSS d'une liste fermée ; rien d'autre (pas de fonction CSS, pas de point-virgule)
+longueur, taille	un nombre, dans l'intervalle propre au champ (par exemple une taille de police entre 4 et 72 pt)
+énumération	une des valeurs connues du champ (alignement, position des notes, saut de chapitre…)
+famille de polices	lettres, chiffres, espaces et tirets seulement
+customFonts	l'adresse commence par https://fonts.googleapis.com/ ; aucune autre adresse
+texte (appareil courant, en-tête et pied)	une chaîne de longueur bornée, échappée là où elle entre dans le CSS
+```
+
+La validation s'applique à **l'import d'un fichier**, à **l'enregistrement** depuis
+la page Style et à **la lecture** de la bibliothèque (une entrée ancienne et
+invalide est écartée, avec un avertissement). Un style invalide est refusé en
+entier. Il reste à vérifier, émetteur par émetteur (`inlineCss`, l'appareil
+courant), que toute chaîne qui atteint une feuille de style passe par un
+échappement unique.
+
+### Le code
+
+Le compilateur sort de la maquette pour devenir un **module TypeScript**,
+`src/style-editor/` : l'état de l'éditeur, ses valeurs par défaut, `compileStyle`,
+la lecture et l'écriture de la source, les archétypes. Trois clients :
+
+- la page Style (`style.html`, `src/style-page.ts`) ;
+- `scripts/build-builtin-styles.mjs`, qui importe le module au lieu de piloter
+  la maquette dans un navigateur (la variante B de
+  [STYLE-ALIGNMENT](STYLE-ALIGNMENT.md), *Les styles par défaut*) ;
+- les tests : en plus des allers-retours existants
+  (`tests/style-roundtrip.test.ts`), compiler chaque archétype doit redonner
+  `src/assets/builtin-styles.json` **octet pour octet**, ce qui prouve que
+  l'extraction n'a rien changé.
+
+**Les polices** : la page Style emploie le catalogue et le chargeur de markpage
+(`src/fonts.ts`, `src/font-loader.ts`), et plus sa propre liste : une police
+qu'on choisit est une police que markpage rend.
+
+**Les langues** : les textes de la page passent par `src/i18n`, en français et en
+anglais.
+
+**Les écrans** : la page Style est un outil de bureau. Sous une largeur à fixer
+(de l'ordre de 1 000 px), elle affiche un message qui le dit, plutôt que des
+instruments inutilisables.
+
+### Phases
+
+Chaque phase est utile seule, et se termine sur un critère vérifiable.
+
+```tsv
+Phase	Contenu	Critère de fin
+1. Publier	la maquette devient style.html, son script devient un module qui emploie la bibliothèque de markpage ; Enregistrer dans ma bibliothèque, Essayer sur mon document ; Nouveau style… et Modifier ce style… dans le menu Style ; l'événement storage et le BroadcastChannel ; la validation des styles ; la page annoncée comme une préversion	un test de bout en bout : depuis l'éditeur de texte, Nouveau style…, changer la teinte, enregistrer ; le style apparaît dans le menu Style de l'autre onglet sans recharger, et s'applique au document ; un fichier de style invalide est refusé, avec le chemin de la valeur fautive
+2. Aperçu réel	demo.html reçoit un style et un texte par postMessage ; le document témoin, en deux langues ; le document courant ; le rendu après une pause	l'aperçu du témoin et le PDF du témoin par la CLI, avec le même style, ont les mêmes sauts de page
+3. Mettre en ordre	le module src/style-editor ; build:styles sans navigateur ; l'anglais ; les polices du catalogue ; le message pour les petits écrans	build:styles redonne builtin-styles.json octet pour octet ; la page passe en anglais ; aucune police chargée hors du catalogue
+4. Magasins	Publier dans un magasin…, la phase 4 de STYLE-STORE-SPEC	un style publié depuis la page Style se résout par son nom qualifié dans les trois clients
+```
+
+### Points ouverts
+
+- **Le dessin schématique de la maquette** : le supprimer avec l'aperçu réel, ou
+  le garder comme vignette instantanée pendant que le rendu se calcule.
+- **L'extension VS Code** : une commande qui ouvre `markpage.org/style` ? Elle ne
+  partagerait pas la bibliothèque, qui est celle du navigateur ; les magasins
+  (phase 4) règlent ce partage.
+- **La version de la source** : le marqueur `"markpage-style-src": 1` devra
+  changer à la première modification incompatible de l'état ; la page Style devra
+  alors savoir lire les anciennes sources.
 
 ---
 
@@ -706,7 +941,7 @@ I6 — **Un style est sérialisable et se branche sur la pile**
     aplatissement. Aucun style ne vit uniquement dans l'appli.
 
 I7 — **Côté rédaction, un seul degré de liberté**
-:   Choisir un style par son nom. Toute la richesse est dans l'atelier, jamais
+:   Choisir un style par son nom. Toute la richesse est dans l'éditeur de style, jamais
     dans l'éditeur de contenu.
 
 ---
@@ -732,7 +967,7 @@ I7 — **Côté rédaction, un seul degré de liberté**
 - **Sérialisation de l'appareil** : la composition `{ bande × parité × zone → pile }`
   (§*Axe appareil*) devra suivre la même discipline **chaîne scalaire compacte** que
   `color-crans` dans le front-matter plat — forme exacte à arrêter.
-- **Échappatoire fine** : la fiche d'élément de l'atelier est le lieu naturel
+- **Échappatoire fine** : la fiche d'élément de l'éditeur de style est le lieu naturel
   pour saisir une valeur exacte sur un cas récalcitrant, **sans** polluer les
   cartes — à spécifier si le besoin se confirme.
 - **Autres axes possibles** en galeries (espacement / densité, habillage des
