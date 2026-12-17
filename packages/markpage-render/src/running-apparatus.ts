@@ -47,7 +47,11 @@ export interface RunningApparatus {
 const SEP = ' · ';
 
 function cssString(s: string): string {
-  return `"${s.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+  return `"${s.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
+    // A raw newline would end the CSS string early (a bad-string token), and
+    // what follows would parse as declarations: escape every control character.
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
 }
 
 /** The running date: the document's `date:`, else today (running-date.ts). */

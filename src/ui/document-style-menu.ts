@@ -1,7 +1,8 @@
 /**************************** document-style-menu.ts **************************
  *
  * Purpose: The `Style ▾` dropdown — pick the document's named style from the
- *   library (built-in + user), plus export the current style / import a style.
+ *   library (built-in + user); open the Style page to make a new style or to
+ *   edit the current one; export the current style / import a style.
  *   The document only ever references a style by NAME; picking one writes
  *   `document-style: <key>` into the front-matter.
  * How: Transient dropdown reusing the context-menu styling and dismiss pattern
@@ -20,6 +21,11 @@ export interface DocumentStyleMenuOptions {
   /** Keys belonging to the user library (shown with a subtle marker). */
   userKeys: Set<string>;
   onPick(style: NamedStyle): void;
+  /** Open the Style page on a new style, starting from the current one. */
+  onNewStyle?(): void;
+  /** Open the Style page on the current style — only when it can be reopened
+   *  (a user style that kept its editor source); absent otherwise. */
+  onEditStyle?(): void;
   onExport(): void;
   onImport(): void;
   /**
@@ -138,8 +144,10 @@ export function openDocumentStyleMenu(
   for (const s of opts.styles) {
     menu.append(row(s));
   }
+  menu.append(sep());
+  if (opts.onNewStyle) menu.append(item(t('docstyle.new'), '', opts.onNewStyle));
+  if (opts.onEditStyle) menu.append(item(t('docstyle.edit'), '', opts.onEditStyle));
   menu.append(
-    sep(),
     item(t('docstyle.export'), '', opts.onExport),
     item(t('docstyle.import'), '', opts.onImport),
   );

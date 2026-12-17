@@ -43,7 +43,7 @@ import {
 } from './branding-migration';
 import { initEditorTextColor } from './editor-color';
 import { initEditorFont } from './editor-font';
-import { initLocale, onLanguageChange } from './i18n/locale';
+import { getLanguage, initLocale, onLanguageChange } from './i18n/locale';
 import { t } from './i18n/strings';
 import { registerFallbackFonts } from './fonts';
 import { loadSettingsFonts, registerCustomFonts } from './font-loader';
@@ -94,12 +94,15 @@ import {
   allStyles,
   deleteUserStyle,
   appliedStyle,
+  DEFAULT_STYLE_KEY,
+  findStyle,
   loadUserStyles,
-  parseStyleFile,
+  readStyleFile,
   resolveDocumentSettings,
   saveUserStyle,
   serializeStyleFile,
   slugify,
+  USER_STYLES_STORAGE_KEY,
   type NamedStyle,
 } from './style-library';
 import { openDocumentStyleMenu } from './ui/document-style-menu';
@@ -1183,6 +1186,24 @@ async function bootstrap(): Promise<void> {
   );
 
   attachStyleContextMenu(editor.view.dom, editor.view);
+
+  /** Write `document-style: <key>` into the document (the change handler
+   *  re-derives and re-renders). False in a tab that doesn't own the document. */
+  const setDocumentStyleKey = (key: string): boolean => {
+    if (!docEditable) return false;
+    editor.setValue(setFrontmatterKeys(editor.getValue(), new Map([['document-style', key]])));
+    return true;
+  };
+  /** Open the Style page in its own tab (reused), this tab as its opener. */
+  const openStylePage = (q: { from?: string; edit?: string }): void => {
+    const url = new URL('style.html', globalThis.location.href);
+    url.search = '';
+    url.hash = '';
+    if (q.edit) url.searchParams.set('edit', q.edit);
+    else if (q.from) url.searchParams.set('from', q.from);
+    url.searchParams.set('lang', getLanguage());
+    globalThis.open(url.toString(), 'markpage-style');
+  };
 
   scheduleSettingsFromFrontmatter = debounce((source: string) => {
     const snapshot = frontmatterSnapshot(source);
@@ -3608,19 +3629,20 @@ async function bootstrap(): Promise<void> {
         // Set `document-style: <key>` in the doc front-matter; the change handler
         // re-derives + re-renders (deriveDocSettings applies the named style).
         const setDocStyle = (key: string): void => {
-          editor.setValue(
-            setFrontmatterKeys(
-              editor.getValue(),
-              new Map([['document-style', key]]),
-            ),
-          );
+          setDocumentStyleKey(key);
         };
+        const userStyles = loadUserStyles();
+        const current = appliedStyle(parseFrontmatter(editor.getValue()).meta['document-style']);
+        // A user style made in the Style page kept its editor source: it reopens.
+        const editable = current ? userStyles.find((u) => u.key === current.key && u.source) : undefined;
         openDocumentStyleMenu(anchor, {
           // The style rendered — the default when the document names none.
-          current: appliedStyle(parseFrontmatter(editor.getValue()).meta['document-style'])?.key,
+          current: current?.key,
           styles: allStyles(),
-          userKeys: new Set(loadUserStyles().map((s) => s.key)),
+          userKeys: new Set(userStyles.map((s) => s.key)),
           onPick: (style) => setDocStyle(style.key),
+          onNewStyle: () => openStylePage({ from: current?.key ?? DEFAULT_STYLE_KEY }),
+          ...(editable ? { onEditStyle: () => openStylePage({ edit: editable.key }) } : {}),
           onExport: () => {
             const src = appliedStyle(parseFrontmatter(editor.getValue()).meta['document-style']);
             const suggested = src?.name || 'Mon style';
@@ -3662,12 +3684,18 @@ async function bootstrap(): Promise<void> {
               input.remove();
               if (!file) return;
               void file.text().then((text) => {
-                const entry = parseStyleFile(text);
-                if (!entry) {
-                  globalThis.alert(t('docstyle.import-none'));
+                const read = readStyleFile(text);
+                if (!('entry' in read)) {
+                  globalThis.alert(
+                    read.error === 'invalid'
+                      ? t('docstyle.import-invalid')
+                          .replace('{path}', read.path)
+                          .replace('{reason}', read.reason)
+                      : t('docstyle.import-none'),
+                  );
                   return;
                 }
-                saveUserStyle(entry);
+                const entry = saveUserStyle(read.entry);
                 setDocStyle(entry.key);
                 globalThis.alert(
                   t('docstyle.imported').replace('{name}', entry.name),
@@ -3835,6 +3863,43 @@ async function bootstrap(): Promise<void> {
   // once the app is up (see openFromParam).
   const openParam = new URL(window.location.href).searchParams.get('open');
   if (openParam) void openFromParam(openParam);
+
+  // ── The Style page (style.html, STYLE-EDITOR-SPEC « Sur markpage.org ») ──
+  // Same origin: it shares this tab's style library (localStorage).
+  //
+  // The library changed in another tab — the Style page saved a style: re-derive
+  // this document's settings (its style may be the one saved) and repaint.
+  globalThis.addEventListener('storage', (e: StorageEvent) => {
+    if (e.key !== USER_STYLES_STORAGE_KEY) return;
+    const src = editor.getValue();
+    lastAppliedSettingsFrontmatter = '\u0000'; // force the re-derivation
+    scheduleSettingsFromFrontmatter(src);
+    if (viewMode === 'preview' && !presenting) void updatePreview(src);
+  });
+  // « Essayer sur mon document » — the Style page this tab opened asks to apply
+  // a style of the library to the current document; it gets an answer.
+  globalThis.addEventListener('message', (e: MessageEvent) => {
+    if (e.origin !== globalThis.location.origin) return;
+    const d = e.data as { type?: unknown; key?: unknown; id?: unknown } | null;
+    if (!d || d.type !== 'markpage:apply-style' || typeof d.key !== 'string') return;
+    const style = findStyle(d.key);
+    const ok = style ? setDocumentStyleKey(style.key) : false;
+    (e.source as Window | null)?.postMessage(
+      { type: 'markpage:apply-style-done', id: d.id, ok },
+      globalThis.location.origin,
+    );
+  });
+  // `?apply-style=<key>` — sent here by a Style page that has no editor tab.
+  const applyParam = new URL(window.location.href).searchParams.get('apply-style');
+  if (applyParam) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('apply-style');
+    window.history.replaceState({}, '', url.toString());
+    const style = findStyle(applyParam);
+    if (style && globalThis.confirm(t('docstyle.apply-confirm').replace('{name}', style.name))) {
+      setDocumentStyleKey(style.key);
+    }
+  }
 
   // Reflect any resumed working copy (a draft persisted from a previous
   // session) in the "modified" indicator straight away.

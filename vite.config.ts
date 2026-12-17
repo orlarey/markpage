@@ -39,6 +39,7 @@ export default defineConfig({
         index: resolve(dir, 'index.html'),
         demo: resolve(dir, 'demo.html'),
         showcase: resolve(dir, 'showcase.html'),
+        style: resolve(dir, 'style.html'),
       },
     },
   },

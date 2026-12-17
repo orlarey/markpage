@@ -44,6 +44,11 @@ const FR = {
   'docstyle.user-tag': 'perso',
   'docstyle.exported': 'Style exporté (fichier .mpstyle.json).',
   'docstyle.import-none': "Ce fichier n'est pas un style markpage valide.",
+  'docstyle.import-invalid': 'Style refusé : valeur invalide à {path} ({reason}).',
+  'docstyle.new': 'Nouveau style…',
+  'docstyle.edit': 'Modifier ce style…',
+  'docstyle.applied': 'Style « {name} » appliqué au document.',
+  'docstyle.apply-confirm': 'Appliquer le style « {name} » au document courant ?',
   'docstyle.imported': 'Style « {name} » importé et appliqué au document.',
   'docstyle.delete': 'Supprimer ce style perso',
   'docstyle.delete-confirm':
@@ -336,6 +341,11 @@ const EN: Record<keyof typeof FR, string> = {
   'docstyle.user-tag': 'custom',
   'docstyle.exported': 'Style exported (.mpstyle.json file).',
   'docstyle.import-none': 'This file is not a valid markpage style.',
+  'docstyle.import-invalid': 'Style refused: invalid value at {path} ({reason}).',
+  'docstyle.new': 'New style…',
+  'docstyle.edit': 'Edit this style…',
+  'docstyle.applied': 'Style “{name}” applied to the document.',
+  'docstyle.apply-confirm': 'Apply the style “{name}” to the current document?',
   'docstyle.imported': 'Style “{name}” imported and applied to the document.',
   'docstyle.delete': 'Delete this custom style',
   'docstyle.delete-confirm':

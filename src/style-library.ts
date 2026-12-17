@@ -22,6 +22,7 @@ import {
   type FundamentalStyle,
   type PdfSettings,
 } from './settings';
+import { validateStyle } from './style-validate';
 
 /**
  * Distribution metadata ABOUT a style (not part of the rendered style itself).
@@ -43,6 +44,13 @@ export interface NamedStyle {
   style: FundamentalStyle;
   /** Optional distribution metadata (author / version / date). */
   meta?: StyleMeta;
+  /**
+   * The style editor's SOURCE (`{ "markpage-style-src": 1, meta, state }`), kept
+   * beside the compiled style when the entry was made in the Style page, so it
+   * can be reopened there (« Modifier ce style… »). Never exported in a style
+   * file: one distributes the compiled artefact and keeps the source.
+   */
+  source?: unknown;
 }
 
 export const BUILTIN_STYLES: NamedStyle[] = builtinData as NamedStyle[];
@@ -52,28 +60,75 @@ export const DEFAULT_STYLE_KEY = 'note-a4';
 
 const USER_KEY = 'markpage:style-library';
 
-/** Load the user's imported styles from localStorage (tolerant). */
+/** The localStorage key of the user's library — shared by the app and the
+ *  Style page (same origin), which listen for its `storage` event. */
+export const USER_STYLES_STORAGE_KEY = USER_KEY;
+
+/**
+ * Load the user's styles from localStorage (tolerant). Every entry is
+ * validated: one that fails (an old or tampered entry) is dropped, with a
+ * console warning, rather than written into the page's CSS.
+ */
 export function loadUserStyles(): NamedStyle[] {
+  let arr: unknown;
   try {
     const raw = localStorage.getItem(USER_KEY);
     if (!raw) return [];
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? (arr as NamedStyle[]) : [];
+    arr = JSON.parse(raw);
   } catch {
     return [];
   }
+  if (!Array.isArray(arr)) return [];
+  const out: NamedStyle[] = [];
+  for (const e of arr) {
+    const checked = checkEntry(e);
+    if ('entry' in checked) out.push(checked.entry);
+    else console.warn(`markpage: style ignored — ${checked.error}`);
+  }
+  return out;
+}
+
+/** A library key: a slug (no `/`, which names a store style). */
+const KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+
+/** Validate a library entry's identity and style; sanitize the style. */
+function checkEntry(e: unknown): { entry: NamedStyle } | { error: string } {
+  if (!e || typeof e !== 'object') return { error: 'not an object' };
+  const o = e as Record<string, unknown>;
+  // eslint-disable-next-line no-control-regex
+  const plain = (v: unknown, max: number) => typeof v === 'string' && v.trim() !== '' && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
+  if (!plain(o.name, 120)) return { error: 'invalid name' };
+  if (typeof o.key !== 'string' || !KEY.test(o.key)) return { error: `invalid key in "${String(o.name)}"` };
+  const v = validateStyle(o.style);
+  if (!v.ok) return { error: `"${String(o.name)}": ${v.path} — ${v.reason}` };
+  const entry: NamedStyle = { key: o.key, name: o.name as string, style: v.style };
+  if (o.meta && typeof o.meta === 'object') entry.meta = o.meta as StyleMeta;
+  if (o.source !== undefined) entry.source = o.source;
+  return { entry };
 }
 
 function saveUserStyles(list: NamedStyle[]): void {
   localStorage.setItem(USER_KEY, JSON.stringify(list));
 }
 
-/** Add (or replace, by key) a user style. Returns the stored entry. */
+/**
+ * Add (or replace, by key) a user style. Returns the stored entry, its style
+ * validated and sanitized. Throws on an invalid entry: nothing is stored.
+ */
 export function saveUserStyle(entry: NamedStyle): NamedStyle {
+  const checked = checkEntry(entry);
+  if ('error' in checked) throw new Error(checked.error);
   const list = loadUserStyles().filter((s) => s.key !== entry.key);
-  list.push(entry);
+  list.push(checked.entry);
   saveUserStyles(list);
-  return entry;
+  return checked.entry;
+}
+
+/** True when `key` names a built-in style (which a saved style never replaces
+ *  from the Style page — STYLE-EDITOR-SPEC, « La source dans la bibliothèque »). */
+export function isBuiltinKey(key: string): boolean {
+  const k = key.trim().toLowerCase();
+  return BUILTIN_STYLES.some((s) => s.key.toLowerCase() === k);
 }
 
 /** Remove a user style by key (built-ins are untouched). */
@@ -176,16 +231,37 @@ export function serializeStyleFile(entry: NamedStyle): string {
   );
 }
 
-/** Parse a style file (tolerant). Returns null if it isn't a valid style file. */
+/** Parse a style file. Returns null if it isn't a style file, or if its style
+ *  fails validation (see readStyleFile for the reason). */
 export function parseStyleFile(text: string): NamedStyle | null {
+  const r = readStyleFile(text);
+  return 'entry' in r ? r.entry : null;
+}
+
+/**
+ * Parse and validate a style file: the entry, or why it is refused — not a
+ * style file at all (`path` absent), or the path of the first invalid value.
+ */
+export function readStyleFile(
+  text: string,
+): { entry: NamedStyle } | { error: 'not-a-style' } | { error: 'invalid'; path: string; reason: string } {
+  const entry = parseStyleFileShape(text);
+  if (!entry) return { error: 'not-a-style' };
+  const v = validateStyle(entry.style);
+  if (!v.ok) return { error: 'invalid', path: v.path, reason: v.reason };
+  return { entry: { ...entry, style: v.style } };
+}
+
+/** The file's shape only: marker-free tolerant read of name / key / meta / style. */
+function parseStyleFileShape(text: string): NamedStyle | null {
   try {
     const o = JSON.parse(text) as Record<string, unknown>;
     if (!o || typeof o !== 'object') return null;
     const style = o.style;
-    const name = typeof o.name === 'string' ? o.name : undefined;
+    const name = typeof o.name === 'string' && o.name.trim() ? o.name.slice(0, 120) : undefined;
     if (!style || typeof style !== 'object' || !name) return null;
     const key =
-      typeof o.key === 'string' && o.key.trim()
+      typeof o.key === 'string' && KEY.test(o.key)
         ? o.key
         : slugify(name);
     const str = (v: unknown) =>

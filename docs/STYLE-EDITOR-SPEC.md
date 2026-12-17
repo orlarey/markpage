@@ -1,7 +1,7 @@
 ---
 title: Spécification — l'éditeur de style (couleur × format × polices × appareil)
 author: Yann Orlarey
-version: 0.5 (brouillon)
+version: 0.6 (brouillon)
 date: 2026-12-17
 ---
 
@@ -10,10 +10,10 @@ date: 2026-12-17
 > [VOLUMES-SPEC](VOLUMES-SPEC.md). **Compagnon** de
 > [SETTINGS-SPEC](SETTINGS-SPEC.md) (qu'il remplace à terme côté UI),
 > [STACK-SPEC](STACK-SPEC.md) (sérialisation) et [STYLE-SPEC](STYLE-SPEC.md).
-> L'éditeur existe comme maquette (`prototypes/editeur-style.html`), qui compile
+> L'éditeur est publié comme préversion, la page `style.html` du site, qui compile
 > aussi les styles intégrés ; une partie des champs plats qu'il produit est rendue
-> par markpage (voir [STYLE-ALIGNMENT](STYLE-ALIGNMENT.md), *Séquence*). Il n'est
-> pas encore sur markpage.org : c'est l'objet de la v0.5.
+> par markpage (voir [STYLE-ALIGNMENT](STYLE-ALIGNMENT.md), *Séquence*). Son
+> intégration à markpage.org est l'objet des v0.5 et v0.6.
 >
 > **v0.2** affine le principe directeur — « règles algorithmiques » devient
 > **règles génératrices** — et consigne les évolutions issues de **trois nouvelles
@@ -39,6 +39,11 @@ date: 2026-12-17
 > *Sur markpage.org* décrit son intégration : le passage avec l'éditeur de texte
 > par la bibliothèque partagée, la source gardée dans la bibliothèque, l'aperçu
 > rendu par markpage, la validation des styles, et quatre phases.
+>
+> **v0.6** (décembre 2026) consigne la **phase 1 livrée** et ce qui s'écarte du
+> plan : le script de l'éditeur reste classique jusqu'à la phase 3 ; la demande
+> d'application va à l'onglet qui a ouvert la page Style (`window.opener`), et non
+> à tous les onglets ; voir *Sur markpage.org*, *Phase 1 : ce qui est livré*.
 
 **Objet :** remplacer le système de réglages actuel — jugé **trop complexe**, sa
 double vue *Essentiel / Avancé* ne fonctionnant pas en termes d'UX — par un
@@ -495,7 +500,7 @@ Cette section (v0.5, décembre 2026) décrit comment l'éditeur de style quitte
 
 ### Le constat
 
-L'éditeur existe, mais seulement comme maquette, hors du site :
+Avant la phase 1, l'éditeur n'existait que comme maquette, hors du site :
 
 ```tsv
 Point	Constat (17 décembre 2026)
@@ -544,8 +549,9 @@ Nouveau style…
     courant.
 
 Modifier ce style…
-:   Ouvre `/style?edit=<clé>`. L'entrée n'est active que si le style a une source
-    (section suivante).
+:   Ouvre `/style?edit=<clé>`. L'entrée n'apparaît que pour un style de la
+    bibliothèque qui a une source (section suivante) ; un style intégré se modifie
+    par « Nouveau style… », qui en fait une copie.
 
 Enregistrer dans ma bibliothèque
 :   Compile, valide, puis range le style dans la bibliothèque, avec sa source.
@@ -558,12 +564,15 @@ Deux canaux relient les onglets, tous deux propres à l'origine :
 
 - l'événement **`storage`**, que le navigateur émet dans les autres onglets quand
   la bibliothèque change : l'éditeur de texte relit la bibliothèque, met à jour
-  le menu Style et refait le rendu si le style du document a changé ; aujourd'hui,
-  l'éditeur de texte n'écoute pas cet événement ;
-- un **`BroadcastChannel('markpage')`** pour la demande d'application, message
-  `{ type: 'apply-style', key }` ; l'éditeur de texte qui le reçoit pose la clé
-  dans le front matter du document courant. Sans onglet de l'éditeur ouvert, le
-  bouton ouvre `/?apply-style=<clé>`, et l'application pose la clé après
+  le menu Style et refait le rendu si le style du document a changé ;
+- **`window.opener.postMessage`** pour la demande d'application, message
+  `{ type: 'markpage:apply-style', key, id }`, auquel l'éditeur de texte répond
+  `{ type: 'markpage:apply-style-done', id, ok }` après avoir posé la clé dans le
+  front matter du document courant ; seuls les messages de la même origine sont
+  lus. La demande va au seul onglet qui a ouvert la page Style : un
+  `BroadcastChannel`, prévu d'abord, aurait changé le style de tous les documents
+  ouverts. Sans réponse en 1,5 s, ou sans onglet d'origine, le bouton ouvre
+  `/?apply-style=<clé>` dans un nouvel onglet, et l'application pose la clé après
   confirmation.
 
 ```mermaid
@@ -575,8 +584,9 @@ sequenceDiagram
     S->>S: réglages, aperçu
     S->>B: Enregistrer (compilé + source)
     B-->>T: événement storage : menu Style à jour
-    S->>T: BroadcastChannel apply-style
+    S->>T: postMessage apply-style (window.opener)
     T->>T: document-style posé, nouveau rendu
+    T-->>S: apply-style-done
 ```
 
 ### La source dans la bibliothèque
@@ -591,7 +601,8 @@ source     ::= { "markpage-style-src": 1, meta, state }   (* l'état génératif
 
 - **Les styles intégrés** ont leur source dans `archetypes/<archétype>.mpstyle-src.json`,
   une par archétype, le format de page étant refait pour chaque taille :
-  « Modifier » sur `rapport-a4` ouvre l'archétype *rapport* au format A4.
+  « Nouveau style… » sur `rapport-a4` ouvre l'archétype *rapport* au format A4,
+  sous le nom « Rapport A4 (copie) ».
 - **Un style intégré n'est jamais remplacé.** Enregistrer sous la clé d'un style
   intégré est refusé ; la page propose « <nom> (copie) ». Un style importé garde le
   droit de masquer un style intégré, comme aujourd'hui, parce que c'est un choix
@@ -647,7 +658,7 @@ return le style, réduit aux clés connues
 
 ```tsv
 Valeur	Règle
-couleur	#rgb, #rrggbb ou #rrggbbaa, ou un nom de couleur CSS d'une liste fermée ; rien d'autre (pas de fonction CSS, pas de point-virgule)
+couleur	#rgb, #rgba, #rrggbb ou #rrggbbaa, ou transparent ; rien d'autre (pas de nom de couleur, pas de fonction CSS, pas de point-virgule)
 longueur, taille	un nombre, dans l'intervalle propre au champ (par exemple une taille de police entre 4 et 72 pt)
 énumération	une des valeurs connues du champ (alignement, position des notes, saut de chapitre…)
 famille de polices	lettres, chiffres, espaces et tirets seulement
@@ -658,9 +669,13 @@ texte (appareil courant, en-tête et pied)	une chaîne de longueur bornée, éch
 La validation s'applique à **l'import d'un fichier**, à **l'enregistrement** depuis
 la page Style et à **la lecture** de la bibliothèque (une entrée ancienne et
 invalide est écartée, avec un avertissement). Un style invalide est refusé en
-entier. Il reste à vérifier, émetteur par émetteur (`inlineCss`, l'appareil
-courant), que toute chaîne qui atteint une feuille de style passe par un
-échappement unique.
+entier. Les textes de l'appareil courant entrent dans le CSS par `cssString`
+(`running-apparatus.ts`, `page-running.ts`), qui échappe la barre oblique
+inverse, le guillemet et les caractères de contrôle ; les autres valeurs qui
+atteignent une feuille de style (couleurs, familles, nombres) n'admettent aucun
+caractère qui ferme une déclaration. La validation est `src/style-validate.ts` :
+un schéma par clé de `FUNDAMENTAL_STYLE_KEYS`, vérifié au chargement du module
+(une clé sans schéma est une erreur).
 
 ### Le code
 
@@ -694,13 +709,38 @@ Chaque phase est utile seule, et se termine sur un critère vérifiable.
 
 ```tsv
 Phase	Contenu	Critère de fin
-1. Publier	la maquette devient style.html, son script devient un module qui emploie la bibliothèque de markpage ; Enregistrer dans ma bibliothèque, Essayer sur mon document ; Nouveau style… et Modifier ce style… dans le menu Style ; l'événement storage et le BroadcastChannel ; la validation des styles ; la page annoncée comme une préversion	un test de bout en bout : depuis l'éditeur de texte, Nouveau style…, changer la teinte, enregistrer ; le style apparaît dans le menu Style de l'autre onglet sans recharger, et s'applique au document ; un fichier de style invalide est refusé, avec le chemin de la valeur fautive
+1. Publier	la maquette devient style.html, reliée à la bibliothèque de markpage par un module ; Enregistrer dans ma bibliothèque, Essayer sur mon document ; Nouveau style… et Modifier ce style… dans le menu Style ; l'événement storage et la demande d'application à l'onglet d'origine ; la validation des styles ; la page annoncée comme une préversion	un test de bout en bout : depuis l'éditeur de texte, Nouveau style…, changer la teinte, enregistrer ; le style apparaît dans le menu Style de l'autre onglet sans recharger, et s'applique au document ; un fichier de style invalide est refusé, avec le chemin de la valeur fautive
 2. Aperçu réel	demo.html reçoit un style et un texte par postMessage ; le document témoin, en deux langues ; le document courant ; le rendu après une pause	l'aperçu du témoin et le PDF du témoin par la CLI, avec le même style, ont les mêmes sauts de page
-3. Mettre en ordre	le module src/style-editor ; build:styles sans navigateur ; l'anglais ; les polices du catalogue ; le message pour les petits écrans	build:styles redonne builtin-styles.json octet pour octet ; la page passe en anglais ; aucune police chargée hors du catalogue
+3. Mettre en ordre	le script de l'éditeur devient le module src/style-editor ; build:styles sans navigateur ; l'anglais ; les polices du catalogue ; le message pour les petits écrans	build:styles redonne builtin-styles.json octet pour octet ; la page passe en anglais ; aucune police chargée hors du catalogue
 4. Magasins	Publier dans un magasin…, la phase 4 de STYLE-STORE-SPEC	un style publié depuis la page Style se résout par son nom qualifié dans les trois clients
 ```
 
+### Phase 1 : ce qui est livré
+
+La page Style est publiée comme préversion, avec un lien vers l'éditeur de texte.
+
+```tsv
+Élément	Réalisation
+La page	style.html (l'ancienne maquette), entrée du build Vite ; la galerie des archétypes est public/style-gallery.js ; npm run build:styles pilote style.html
+Le pont	le script de l'éditeur reste classique et expose window.markpageStyleEditor (S, compileStyle, applySourceState, canon1_9, slug) ; le module src/style-page.ts lit ?from= et ?edit=, enregistre et applique
+Le menu Style	Nouveau style… (depuis le style du document, ou le style par défaut) ; Modifier ce style… pour un style de la bibliothèque qui a une source ; l'import passe par la validation
+L'éditeur de texte	écoute storage (menu et rendu à jour) et la demande d'application ; lit ?apply-style= après confirmation, puis retire le paramètre de l'adresse
+La validation	src/style-validate.ts, appelée à l'import, à l'enregistrement et à la lecture de la bibliothèque ; le refus donne le chemin, par exemple style.pageBackground
+Les tests	tests/style-validate.test.ts (15 tests) ; e2e/style-page.spec.ts (3 tests) : le parcours complet, la réouverture des styles intégrés, le refus d'un fichier invalide
+```
+
+**La fidélité des styles intégrés.** Rouvrir un style intégré dans la page Style et
+le recompiler redonne le même style pour neuf des onze. *Note A4* et *Note Letter*
+diffèrent par la couleur des liens et le filet des citations : `build:styles`
+corrige ces deux valeurs après la compilation (`quoteBar`, `linkColor`), et la
+source de l'éditeur ne sait pas encore les exprimer.
+
 ### Points ouverts
+
+- **Les retouches de build:styles** : faire entrer `quoteBar` et `linkColor` dans
+  l'état de l'éditeur, pour que *Note* se rouvre à l'identique ; c'est aussi une
+  condition du critère de la phase 3 (builtin-styles.json redonné octet pour
+  octet sans navigateur).
 
 - **Le dessin schématique de la maquette** : le supprimer avec l'aperçu réel, ou
   le garder comme vignette instantanée pendant que le rendu se calcule.
