@@ -455,6 +455,11 @@ async function buildStandaloneHtml(): Promise<string> {
     }
   }
   const clone = pane.cloneNode(true) as HTMLElement;
+  // The pane's inline fit-zoom (setZoom) fits the pages to THIS panel's width;
+  // inline, it would beat the print rule below and shrink every printed page
+  // (a duplex spread wider than the panel: r ≈ 0.87, a white band right and
+  // bottom of each sheet). The export starts at natural size.
+  clone.style.removeProperty('--mp-fit-zoom');
   // Links inside the document (the contents, cross-references) were resolved
   // against this page's address — a local server, a webview: gone once the
   // export is saved. Within the export they are plain fragments.
@@ -482,7 +487,7 @@ async function buildStandaloneHtml(): Promise<string> {
   html, body { background: #fff !important; margin: 0; padding: 0 !important; }
   .mp-toolbar { display: none !important; }
   @page { size: ${w}mm ${h}mm; margin: 0; }
-  #preview-pane { background: #fff !important; padding: 0 !important; min-height: 0 !important; --mp-fit-zoom: 1; }
+  #preview-pane { background: #fff !important; padding: 0 !important; min-height: 0 !important; --mp-fit-zoom: 1 !important; }
   #preview-pane .pagedjs_page { box-shadow: none !important; margin: 0 !important; }
   /* A break BEFORE every page but the first: a break after the last one would
      print a trailing blank sheet. */

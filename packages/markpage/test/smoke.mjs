@@ -113,6 +113,16 @@ const sheets = (printed.pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g
 assert.equal(sheets, printed.pages, 'one PDF sheet per page');
 console.log(`smoke pdf: ok — ${sheets} sheet(s), ${(printed.pdf.length / 1e3).toFixed(0)} kB`);
 
+// A duplex spread (two A4 pages, 1588 px) is wider than the render window: the
+// viewer fits it with an inline --mp-fit-zoom < 1 on the pane. The export must
+// not carry it, or every printed page shrinks (cover: a white band right and
+// bottom).
+const duplex = `---\ntitle: Recto verso\nauthor: Moi\ndocument-style: rapport-a4\n---\n\n# Une section\n\nDu texte.\n`;
+const spread = await renderStandalone(duplex, { docDir: dir });
+assert.ok(spread.html.includes('mp-spread'), 'rapport-a4 is not laid out in spreads');
+assert.ok(!/--mp-fit-zoom:\s*0/.test(spread.html), 'the export carries the panel fit-zoom');
+console.log('smoke duplex: ok — the export is at natural size');
+
 // The command itself, reached through a symlink as `npx` / node_modules/.bin
 // do: it must run (it used to do nothing, silently — the "am I the main
 // module" test compared a symlink with a real path).
