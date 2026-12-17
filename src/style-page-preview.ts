@@ -8,7 +8,7 @@
  *   view.
  * How: An iframe on demo.html?id=style-preview (style-preview-frame.ts). Each
  *   change of the editor's state (the `markpage-style-change` event that
- *   style.html's renderArtefact fires) schedules a render 300 ms after the
+ *   the editor's renderArtefact fires) schedules a render 300 ms after the
  *   last change; the compiled style and the text go to the frame by
  *   postMessage, unless they equal those of the last render. The frame keeps
  *   the previous pages on screen until the new ones are laid out.
@@ -19,9 +19,11 @@
 
 import sampleFr from './assets/style-sample/temoin-fr.md?raw';
 import sampleEn from './assets/style-sample/temoin-en.md?raw';
+import { getLanguage, onLanguageChange } from './i18n/locale';
+import { ts } from './i18n/style-strings';
 import type { PreviewDone } from './style-preview-frame';
 
-/** What the preview needs from style.html's editor. */
+/** What the preview needs from the editor (src/style-editor/ui.ts). */
 export interface PreviewEditor {
   compileStyle(): Record<string, unknown>;
   renderArtefact(): void;
@@ -32,8 +34,7 @@ export const PREVIEW_DEBOUNCE_MS = 300;
 /** How long to wait for the opener's document (ms). */
 const DOCUMENT_TIMEOUT_MS = 1500;
 
-export function startStylePreview(ed: PreviewEditor, fr: boolean): void {
-  const say = (f: string, e: string): string => (fr ? f : e);
+export function startStylePreview(ed: PreviewEditor): void {
   const panel = document.getElementById('preview');
   const frame = document.getElementById('prender') as HTMLIFrameElement | null;
   const select = document.getElementById('psource') as HTMLSelectElement | null;
@@ -41,7 +42,7 @@ export function startStylePreview(ed: PreviewEditor, fr: boolean): void {
   const modes = document.getElementById('pmode');
   if (!panel || !frame || !select || !status || !modes) return;
 
-  const sample = fr ? sampleFr : sampleEn;
+  const sample = (): string => (getLanguage() === 'en' ? sampleEn : sampleFr);
   let ready = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let nextId = 0;
@@ -88,12 +89,12 @@ export function startStylePreview(ed: PreviewEditor, fr: boolean): void {
 
   const render = async (): Promise<void> => {
     if (!ready || !rendering() || !frame.contentWindow) return;
-    let md = sample;
+    let md = sample();
     if (select.value === 'doc') {
       const doc = await fetchDocument();
       if (doc === null) {
         select.value = 'sample';
-        show(say('Document introuvable : le témoin à la place.', 'Document not found: the sample instead.'), true);
+        show(ts('pv.no-doc'), true);
       } else {
         md = doc;
       }
@@ -103,7 +104,7 @@ export function startStylePreview(ed: PreviewEditor, fr: boolean): void {
     if (key === lastSent) return;
     lastSent = key;
     nextId += 1;
-    show(say('Rendu…', 'Rendering…'));
+    show(ts('pv.rendering'));
     frame.contentWindow.postMessage({ type: 'markpage:style-preview', id: nextId, style, md }, location.origin);
   };
 
@@ -125,18 +126,15 @@ export function startStylePreview(ed: PreviewEditor, fr: boolean): void {
     if (d.type !== 'markpage:style-preview-done' || typeof d.id !== 'number' || d.id < lastDone) return;
     lastDone = d.id;
     if (d.id !== nextId) return; // a newer render is on its way
-    if (d.ok) show(say(`${d.pages} page${d.pages === 1 ? '' : 's'}`, `${d.pages} page${d.pages === 1 ? '' : 's'}`));
-    else show(say(`Rendu impossible : ${d.error ?? ''}`, `Cannot render: ${d.error ?? ''}`), true);
+    if (d.ok) show(d.pages === 1 ? ts('pv.page') : ts('pv.pages', { n: d.pages ?? 0 }));
+    else show(ts('pv.failed', { error: d.error ?? '' }), true);
   });
 
   // « Mon document » is offered only with a markpage tab as opener.
   const docOption = select.querySelector<HTMLOptionElement>('option[value="doc"]');
-  if (docOption) {
-    docOption.disabled = !opener();
-    docOption.textContent = say('Mon document', 'My document');
-  }
-  const sampleOption = select.querySelector<HTMLOptionElement>('option[value="sample"]');
-  if (sampleOption) sampleOption.textContent = say('Document témoin', 'Sample document');
+  if (docOption) docOption.disabled = !opener();
+  // Another language: the sample changes, and so does the render.
+  onLanguageChange(() => void render());
   select.addEventListener('change', () => void render());
   // Back from the text editor: its document may have changed.
   globalThis.addEventListener('focus', () => {

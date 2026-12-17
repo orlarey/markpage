@@ -1,8 +1,8 @@
 /********************************* style-page.ts *****************************
  *
- * Purpose: The library bridge of the Style page (style.html) — STYLE-EDITOR-SPEC,
- *   « Sur markpage.org », phase 1. The editor itself is the classic script of
- *   style.html (the former prototype); this module connects it to markpage:
+ * Purpose: The Style page (style.html) — STYLE-EDITOR-SPEC, « Sur
+ *   markpage.org ». Starts the editor (src/style-editor/) and connects it to
+ *   markpage:
  *     - opens the editor on a style of the library (`?from=<key>`: a new style
  *       starting from it; `?edit=<key>`: reopen a user style from its source);
  *     - « Enregistrer dans ma bibliothèque »: compile, validate, store the
@@ -10,10 +10,10 @@
  *     - « Essayer sur mon document »: save, then ask the markpage tab that
  *       opened this page to apply the style (postMessage, same origin) — or,
  *       without one, open markpage with `?apply-style=<key>`;
- *     - the rendered preview (style-page-preview.ts, phase 2).
+ *     - the rendered preview (style-page-preview.ts, phase 2);
+ *     - the page's language: `?lang=` (the opener's), then the FR/EN switch.
  * How: Same origin as the app, hence the same localStorage library: the app
- *   hears the save through the `storage` event. The editor's state and
- *   functions come from `window.markpageStyleEditor` (set by style.html).
+ *   hears the save through the `storage` event.
  *
  *******************************************************************************/
 
@@ -23,6 +23,11 @@ import archetypeArticle from '../archetypes/article.mpstyle-src.json';
 import archetypeRapport from '../archetypes/rapport.mpstyle-src.json';
 import archetypeLivre from '../archetypes/livre.mpstyle-src.json';
 import archetypePresentation from '../archetypes/presentation.mpstyle-src.json';
+import { initLocale, onLanguageChange, setLanguage, type Language } from './i18n/locale';
+import { ts, tsIn } from './i18n/style-strings';
+import { builtinSourceState } from './style-editor/builtins';
+import { clone, type EditorSource } from './style-editor/model';
+import { startEditor, type EditorApi } from './style-editor/ui';
 import {
   findStyle,
   isBuiltinKey,
@@ -33,27 +38,6 @@ import {
 import { validateStyle } from './style-validate';
 import { startStylePreview } from './style-page-preview';
 
-/** What style.html exposes (its classic script's state and functions). */
-interface EditorApi {
-  S: EditorState;
-  compileStyle(): Record<string, unknown>;
-  applySourceState(state: unknown): void;
-  canon1_9(): unknown;
-  slug(name: string): string;
-  renderArtefact(): void;
-}
-interface EditorState {
-  meta: { name: string; author: string; version: string; date: string };
-  pageFormat: string;
-  geo: unknown;
-  [k: string]: unknown;
-}
-interface EditorSource {
-  'markpage-style-src': number;
-  meta?: unknown;
-  state: EditorState;
-}
-
 const ARCHETYPES: Record<string, EditorSource> = {
   note: archetypeNote as unknown as EditorSource,
   lettre: archetypeLettre as unknown as EditorSource,
@@ -63,13 +47,16 @@ const ARCHETYPES: Record<string, EditorSource> = {
   presentation: archetypePresentation as unknown as EditorSource,
 };
 
-/** Built-in key suffix → the editor's page format. */
-const FORMATS: Record<string, string> = { a4: 'A4', letter: 'Letter', '16x9': '16:9' };
+// The language: the opener's (`?lang=`), else the visitor's.
+initLocale();
+{
+  const lang = new URLSearchParams(location.search).get('lang');
+  if (lang === 'fr' || lang === 'en') setLanguage(lang);
+}
 
-const fr = (new URLSearchParams(location.search).get('lang') ?? document.documentElement.lang) !== 'en';
-const say = (f: string, e: string): string => (fr ? f : e);
-
-const ed = (globalThis as unknown as { markpageStyleEditor?: EditorApi }).markpageStyleEditor;
+const ed: EditorApi = startEditor(Object.entries(ARCHETYPES).map(([key, source]) => ({ key, source })));
+// For the end-to-end tests (and the console): the editor's state and functions.
+(globalThis as unknown as { markpageStyleEditor: EditorApi }).markpageStyleEditor = ed;
 const status = document.getElementById('libStatus');
 
 function show(message: string, error = false): void {
@@ -78,38 +65,16 @@ function show(message: string, error = false): void {
   status.style.color = error ? '#b42318' : '';
 }
 
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-
 /** The key under which the current state will be saved. */
 let editingKey: string | null = null;
 
-/**
- * The editor state of a built-in style: its archetype's source at the style's
- * page format. A canon-derived archetype has its geometry re-baked for the
- * format (as build:styles does); a hand-tuned one keeps its own.
- */
-function builtinState(style: NamedStyle): EditorState | null {
-  const m = /^([a-z]+)-([a-z0-9]+)$/.exec(style.key);
-  const source = m ? ARCHETYPES[m[1]!] : undefined;
-  const format = m ? FORMATS[m[2]!] : undefined;
-  if (!ed || !source || !format) return null;
-  const state = clone(source.state);
-  if (state.pageFormat !== format) {
-    // Is the archetype's geometry the canon of its own format? Then re-bake it.
-    ed.applySourceState(clone(source.state));
-    const canonical = JSON.stringify(ed.canon1_9()) === JSON.stringify(source.state.geo);
-    state.pageFormat = format;
-    if (canonical) {
-      ed.applySourceState({ pageFormat: format });
-      state.geo = ed.canon1_9();
-    }
-  }
-  return state;
+/** The editor state of a built-in style: its archetype's source at its format. */
+function builtinState(style: NamedStyle): ReturnType<typeof builtinSourceState> {
+  return builtinSourceState(style.key, ARCHETYPES);
 }
 
 /** Load the editor from the URL: `?edit=<key>` or `?from=<key>`. */
 function loadFromUrl(): void {
-  if (!ed) return;
   const q = new URLSearchParams(location.search);
   const edit = q.get('edit');
   const from = q.get('from');
@@ -121,9 +86,9 @@ function loadFromUrl(): void {
       ed.S.meta = { ...ed.S.meta, name: entry.name };
       ed.applySourceState({});
       editingKey = entry.key;
-      show(say(`« ${entry.name} » ouvert pour modification.`, `“${entry.name}” opened for editing.`));
+      show(ts('lib.opened', { name: entry.name }));
     } else {
-      show(say(`Le style « ${edit} » n'a pas de source : il ne se modifie pas.`, `The style “${edit}” has no source: it cannot be edited.`), true);
+      show(ts('lib.no-source', { key: edit }), true);
     }
     return;
   }
@@ -135,13 +100,13 @@ function loadFromUrl(): void {
       ? ((user.source as EditorSource | undefined)?.state ?? null)
       : builtinState(style);
     if (!state) {
-      show(say(`Le style « ${style.name} » n'a pas de source : départ du style par défaut.`, `The style “${style.name}” has no source: starting from the default style.`), true);
+      show(ts('lib.no-source-default', { name: style.name }), true);
       return;
     }
     ed.applySourceState(clone(state));
-    ed.S.meta = { name: say(`${style.name} (copie)`, `${style.name} (copy)`), author: '', version: '1.0', date: '' };
+    ed.S.meta = { name: ts('lib.copy', { name: style.name }), author: '', version: '1.0', date: '' };
     ed.applySourceState({});
-    show(say(`Nouveau style, à partir de « ${style.name} ».`, `New style, from “${style.name}”.`));
+    show(ts('lib.new-from', { name: style.name }));
   }
 }
 
@@ -150,17 +115,16 @@ function loadFromUrl(): void {
  * source. Returns the stored entry, or null (refused or cancelled).
  */
 function saveToLibrary(): NamedStyle | null {
-  if (!ed) return null;
-  let name = ed.S.meta.name.trim() || say('Mon style', 'My style');
+  let name = ed.S.meta.name.trim() || ts('lib.default-name');
   let key = ed.slug(name);
   // A built-in style is never replaced: propose a copy under another name.
   while (isBuiltinKey(key) || (key !== editingKey && loadUserStyles().some((s) => s.key === key))) {
     const builtin = isBuiltinKey(key);
     const asked = globalThis.prompt(
       builtin
-        ? say(`« ${name} » est le nom d'un style fourni par markpage. Nom du nouveau style :`, `“${name}” names a built-in style. Name of the new style:`)
-        : say(`Un style « ${name} » existe déjà. Le remplacer ? Sinon, donnez un autre nom :`, `A style “${name}” already exists. Replace it? Otherwise, give another name:`),
-      builtin ? say(`${name} (copie)`, `${name} (copy)`) : name,
+        ? ts('lib.builtin-name', { name })
+        : ts('lib.exists', { name }),
+      builtin ? ts('lib.copy', { name }) : name,
     );
     if (asked === null) return null;
     const next = asked.trim();
@@ -175,7 +139,7 @@ function saveToLibrary(): NamedStyle | null {
   const compiled = ed.compileStyle();
   const v = validateStyle(compiled);
   if (!v.ok) {
-    show(say(`Style refusé : ${v.path} — ${v.reason}`, `Style refused: ${v.path} — ${v.reason}`), true);
+    show(ts('lib.refused', { path: v.path, reason: v.reason }), true);
     return null;
   }
   ed.S.meta.name = name;
@@ -194,7 +158,7 @@ function saveToLibrary(): NamedStyle | null {
   });
   editingKey = entry.key;
   ed.applySourceState({}); // reflect the final name in the header
-  show(say(`Enregistré dans la bibliothèque : « ${entry.name} ».`, `Saved to the library: “${entry.name}”.`));
+  show(ts('lib.saved', { name: entry.name }));
   return entry;
 }
 
@@ -228,7 +192,7 @@ async function tryOnDocument(): Promise<void> {
   const entry = saveToLibrary();
   if (!entry) return;
   if (await applyInOpener(entry.key)) {
-    show(say(`« ${entry.name} » appliqué au document ouvert dans markpage.`, `“${entry.name}” applied to the document open in markpage.`));
+    show(ts('lib.applied', { name: entry.name }));
     (globalThis.opener as Window | null)?.focus();
     return;
   }
@@ -237,11 +201,40 @@ async function tryOnDocument(): Promise<void> {
   globalThis.open(url.toString(), '_blank');
 }
 
-if (ed) {
-  loadFromUrl();
-  startStylePreview(ed, fr);
-  document.getElementById('saveLib')?.addEventListener('click', () => void saveToLibrary());
-  document.getElementById('tryDoc')?.addEventListener('click', () => void tryOnDocument());
-} else {
-  show('markpage: style editor not found', true);
+/** A fresh editor (no `?from`, no `?edit`) speaks the page's language. */
+function localiseDefaults(): void {
+  ed.applySourceState({
+    customText: ts('mat.default-text'),
+    meta: { ...ed.S.meta, name: ts('lib.default-name') },
+  });
 }
+
+const q = new URLSearchParams(location.search);
+if (q.get('edit') || q.get('from')) loadFromUrl();
+else localiseDefaults();
+startStylePreview(ed);
+document.getElementById('saveLib')?.addEventListener('click', () => void saveToLibrary());
+document.getElementById('tryDoc')?.addEventListener('click', () => void tryOnDocument());
+
+// The FR/EN switch: the page's texts follow at once, nothing is reloaded.
+const langSwitch = document.getElementById('langSwitch');
+const syncSwitch = (): void => {
+  for (const b of langSwitch?.querySelectorAll<HTMLElement>('button[data-lang]') ?? []) {
+    b.classList.toggle('on', b.dataset.lang === document.documentElement.lang);
+  }
+};
+langSwitch?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-lang]');
+  if (b) setLanguage(b.dataset.lang as Language);
+});
+onLanguageChange(() => {
+  // A default name or running text, untouched, follows the language.
+  const other = (k: 'lib.default-name' | 'mat.default-text'): string[] =>
+    (['fr', 'en'] as const).map((l) => tsIn(l, k));
+  if (other('lib.default-name').includes(ed.S.meta.name)) ed.S.meta.name = ts('lib.default-name');
+  if (other('mat.default-text').includes(ed.S.customText)) ed.S.customText = ts('mat.default-text');
+  ed.applySourceState({});
+  ed.relabel();
+  syncSwitch();
+});
+syncSwitch();

@@ -3,7 +3,7 @@
   "meta": {
     "name": "Note",
     "author": "markpage",
-    "version": "0.45.0",
+    "version": "0.55.12",
     "date": ""
   },
   "state": {
@@ -11,7 +11,7 @@
     "meta": {
       "name": "Note",
       "author": "markpage",
-      "version": "0.45.0",
+      "version": "0.55.12",
       "date": ""
     },
     "hue1": 213,
@@ -221,9 +221,10 @@
         "bd": {
           "on": true,
           "color": "#c4c4c0",
-          "width": 2
+          "width": 2,
+          "sides": "left"
         },
-        "pad": 0.5,
+        "pad": 0.2,
         "radius": 0
       },
       "callout": {
@@ -238,6 +239,7 @@
         "radius": 4
       }
     },
-    "view": "recto"
+    "view": "recto",
+    "linkColor": "#30588a"
   }
 }

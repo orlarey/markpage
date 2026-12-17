@@ -315,6 +315,11 @@ le prototype **est** le compilateur, donc **zéro dérive** entre ce qu'un desig
 produit et ce que markpage livre. Pas d'extraction de module (**B**) tant que
 l'éditeur reste une maquette — on la fera à la productisation.
 
+**Variante B (décembre 2026).** C'est fait : le compilateur est le module
+`src/style-editor` ([STYLE-EDITOR-SPEC](STYLE-EDITOR-SPEC.md), phase 3), que la
+page Style et `npm run build:styles` importent tous deux ; le build tourne dans
+Node, sans navigateur, et redonne les mêmes styles octet pour octet.
+
 **Un axe format, pas un produit cartésien.** Une source est *agnostique au format* ;
 le build **re-bake le canon pour chaque taille cible**. Une source → A4 **et** Letter,
 sans duplication. La **langue** ne multiplie rien (override document). Suffixe format

@@ -143,3 +143,36 @@ test('the Style page previews the document of the editor that opened it', async 
   await expect(frame.locator('.pagedjs_page').first()).toContainText('Mon essai de style', { timeout: 30_000 });
   await expect(frame.locator('#preview-pane')).not.toContainText('La page et son style');
 });
+
+test('the Style page speaks English, switches language in place, and loads only catalogue fonts', async ({ page }) => {
+  const hosts = new Set<string>();
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    if (u.hostname !== 'localhost' && u.protocol.startsWith('http')) hosts.add(u.hostname);
+  });
+  await page.goto('/style.html?lang=en');
+  await expect(page.locator('#pstatus')).toHaveText(/^\d+ pages?$/, { timeout: 60_000 });
+  await expect(page.locator('#saveLib')).toHaveText('Save to my library');
+  await expect(page.locator('#tabs button[data-facet="appareil"]')).toHaveText('Running heads');
+  await expect(page.locator('#mName')).toHaveValue('My style');
+  await expect(page.locator('#prender').contentFrame().locator('.pagedjs_page').first()).toContainText('The page and its style');
+
+  // French, without a reload: the texts, the untouched default name, the sample.
+  await page.locator('#langSwitch button[data-lang="fr"]').click();
+  await expect(page.locator('#saveLib')).toHaveText('Enregistrer dans ma bibliothèque');
+  await expect(page.locator('#mName')).toHaveValue('Mon style');
+  await expect(page.locator('#prender').contentFrame().locator('.pagedjs_page').first()).toContainText(
+    'La page et son style',
+    { timeout: 30_000 },
+  );
+  // Fonts: markpage's own, or Google Fonts for the catalogue (font-loader.ts).
+  for (const h of hosts) expect(['fonts.googleapis.com', 'fonts.gstatic.com']).toContain(h);
+});
+
+test('the Style page asks for a wider screen on a narrow one', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 900 });
+  await page.goto('/style.html?lang=fr');
+  await expect(page.locator('#narrow')).toBeVisible();
+  await expect(page.locator('#narrow')).toContainText('outil de bureau');
+  await expect(page.locator('.shell')).toBeHidden();
+});

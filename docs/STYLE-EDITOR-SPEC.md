@@ -1,7 +1,7 @@
 ---
 title: Spécification — l'éditeur de style (couleur × format × polices × appareil)
 author: Yann Orlarey
-version: 0.7 (brouillon)
+version: 0.8 (brouillon)
 date: 2026-12-17
 ---
 
@@ -48,6 +48,11 @@ date: 2026-12-17
 > **v0.7** (décembre 2026) consigne la **phase 2 livrée** : l'aperçu de la page
 > Style est le rendu de markpage, et son critère est vérifié ; voir *Phase 2 : ce
 > qui est livré*.
+>
+> **v0.8** (décembre 2026) consigne la **phase 3 livrée** : l'éditeur est le
+> module `src/style-editor`, `build:styles` se passe de navigateur, la page parle
+> français et anglais, n'emploie que les polices du catalogue et prévient sur un
+> petit écran ; *Note* se rouvre à l'identique. Voir *Phase 3 : ce qui est livré*.
 
 **Objet :** remplacer le système de réglages actuel — jugé **trop complexe**, sa
 double vue *Essentiel / Avancé* ne fonctionnant pas en termes d'UX — par un
@@ -782,13 +787,53 @@ Les rendus suivants sont mesurés entre l'envoi du style et l'affichage des page
 après un changement de la taille du corps, d'où plus de pages qu'au départ ; il
 faut y ajouter la pause de 300 ms.
 
+### Phase 3 : ce qui est livré
+
+L'ancien script de la maquette (un millier de lignes dans `style.html`) est devenu
+un module TypeScript ; `style.html` ne garde que la structure de la page et ses
+règles CSS.
+
+```tsv
+Élément	Réalisation
+Le modèle	src/style-editor/model.ts : l'état, ses valeurs par défaut, le roster, le canon 1/9, les crans de couleur et compileStyle ; du TypeScript pur, sans DOM
+Les styles intégrés	src/style-editor/builtins.ts : les six archétypes, leurs formats, et builtinSourceState, qui rouvre un style intégré depuis sa source (la page Style et les tests s'en servent)
+L'interface	src/style-editor/ui.ts : les cinq facettes, leurs instruments, le dessin Schéma, les fichiers ; startEditor() rend l'API que src/style-page.ts emploie
+build:styles	scripts/build-builtin-styles.mjs empaquette builtins.ts avec esbuild et l'exécute dans Node : 0,3 s au lieu d'un Chromium ; il n'écrit plus public/style-gallery.js, la galerie vient des sources des archétypes
+Note	l'état sait dire un filet à gauche seulement (blocks.quote.bd.sides = left) et une couleur de liens propre (linkColor) ; les deux retouches que build:styles faisait après la compilation disparaissent ; le panneau Blocs offre les deux réglages
+Les langues	src/i18n/style-strings.ts : les textes de la page en français et en anglais (le second typé sur les clés du premier) ; ?lang= donne la langue de l'onglet d'origine ; le sélecteur FR/EN de l'en-tête change les textes et le témoin sans recharger ; un nom ou un texte courant par défaut, non modifié, suit la langue
+Les polices	les familles proposées sont celles du catalogue de markpage (sans et serif pour le texte, mono pour le code), chargées par loadGoogleFont ; ET Book, Roboto Condensed et Roboto Mono sont celles qu'embarque markpage ; plus de feuille Google Fonts dans style.html, plus d'ET Book depuis un CDN
+MathJax	le dessin Schéma n'appelle plus MathJax depuis un CDN : ses formules sont écrites en Unicode ; l'aperçu Rendu, lui, compose les maths de markpage
+Les petits écrans	sous 1 000 px de large, la page affiche un message et un lien vers l'éditeur de texte, à la place des instruments
+Les tests	tests/style-editor.test.ts (7 tests) ; e2e/style-page.spec.ts (7 tests) : l'anglais, le changement de langue en place, les hôtes de polices, le petit écran
+```
+
+**Le critère est vérifié.** Les onze styles compilés par le module sont ceux de
+`builtin-styles.json`, octet pour octet ; seul a changé le champ `version` de
+leurs métadonnées, qui suit la version du paquet (0.55.12). Le test le vérifie à
+chaque passage, et vérifie aussi que les onze se rouvrent depuis leur source à
+l'identique, *Note A4* et *Note Letter* comprises. En anglais, la page n'a plus
+de texte français ; les seules requêtes hors du site vont à `fonts.googleapis.com`
+et `fonts.gstatic.com`, pour les polices du catalogue.
+
+**La fidélité du portage** : chaque facette et chaque vue du Schéma, comparées
+pixel à pixel à l'ancienne page, ne diffèrent que là où c'était voulu (le filet
+de la citation dans le Schéma, les réglages nouveaux de Blocs, les formules
+sans MathJax) et par les italiques (voir les points ouverts).
+
+**Un défaut trouvé en chemin.** Le nombre de caractères par ligne, sous
+l'instrument Pages, était faux : le nom de police passé au canevas n'était pas
+entre guillemets (`11px Source Serif 4`), déclaration invalide que le navigateur
+ignore ; la mesure se faisait dans la police par défaut de 10 px. Le Rapport A4
+annonçait 108 caractères par ligne ; c'est 66.
+
 ### Points ouverts
 
-- **Les retouches de build:styles** : faire entrer `quoteBar` et `linkColor` dans
-  l'état de l'éditeur, pour que *Note* se rouvre à l'identique ; c'est aussi une
-  condition du critère de la phase 3 (builtin-styles.json redonné octet pour
-  octet sans navigateur).
-
+- **Les italiques des polices du catalogue** : `loadGoogleFont` ne demande que
+  les graisses droites (`:wght@400;600;700`). Les italiques sont donc simulées
+  par le navigateur, dans la page Style comme dans les documents que markpage
+  rend. L'ancienne page demandait les vraies italiques de Source Serif 4. À
+  corriger dans le chargeur, police par police : Google refuse la requête pour une
+  famille sans italique.
 - **Le dessin schématique de la maquette** : gardé comme vue *Schéma* (phase 2).
   Le supprimer quand les instruments suffiront à régler ce qu'il montre.
 - **Le premier affichage** (environ 2 s) charge `demo.html` et ses modules dans
