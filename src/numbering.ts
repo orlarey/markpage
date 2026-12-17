@@ -226,6 +226,36 @@ function firstNonBlankLine(lines: string[], from: number): number {
 }
 
 /**
+ * Purpose: Mark the lines that belong to a fenced code block, fence lines included.
+ * How: CommonMark fences — up to 3 spaces of indent, then 3 or more backticks or
+ * tildes; the block closes on a line of the same character, at least as long, with
+ * nothing after it but blanks. An unclosed fence runs to the end of the document.
+ */
+// A heading-shaped line inside a code block (`# comment` in Python, a Markdown
+// sample in a `~~~~markdown` block) must be neither counted nor rewritten.
+// Toggling on lines that start with three backticks missed tilde fences, and
+// closed a four-backtick fence on an inner three-backtick line.
+export function fencedLines(lines: string[]): boolean[] {
+  const inside = new Array<boolean>(lines.length).fill(false);
+  let fence: { ch: string; len: number } | null = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    if (fence === null) {
+      const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (m && !(m[1]![0] === '`' && (m[2] ?? '').includes('`'))) {
+        fence = { ch: m[1]![0]!, len: m[1]!.length };
+        inside[i] = true;
+      }
+      continue;
+    }
+    inside[i] = true;
+    const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+    if (close && close[1]![0] === fence.ch && close[1]!.length >= fence.len) fence = null;
+  }
+  return inside;
+}
+
+/**
  * Purpose: Decide whether the document's only `#` heading is the document title (not a section).
  * How: True iff there's exactly one h1 and it's the first non-blank line after frontmatter.
  */
@@ -245,14 +275,10 @@ function isFirstH1ATitle(source: string): boolean {
   if (first === -1) return false;
   let h1Count = 0;
   let firstH1Line = -1;
-  let inFence = false;
+  const fenced = fencedLines(lines);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
-    if (line.startsWith('```')) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
+    if (fenced[i]) continue;
     const m = HEADING_RE.exec(line);
     if (m && (m[1] ?? '').length === 1) {
       h1Count += 1;
@@ -264,10 +290,10 @@ function isFirstH1ATitle(source: string): boolean {
 
 /**
  * Purpose: Walk the source and record the style of each level's FIRST heading.
- * How: Skip ``` fences, parse the first heading per effective level via `parseStyle`.
+ * How: Skip fenced code blocks (``` or ~~~), parse the first heading per effective level via `parseStyle`.
  */
 // Walk the source line by line and collect, for each (effective) level,
-// the style of the FIRST heading at that level. Skips lines inside ```
+// the style of the FIRST heading at that level. Skips lines inside code
 // fences. Levels that never appear in the document get `none` (no-op).
 //
 // If the document has a single top-level `# Title` acting as the
@@ -279,13 +305,11 @@ export function detectStyles(source: string): DocStyle {
   const levels: LevelStyle[] = Array.from({ length: 6 }, () => NONE);
   const seen = new Set<number>();
   const shift = isFirstH1ATitle(source) ? 1 : 0;
-  let inFence = false;
-  for (const line of source.split('\n')) {
-    if (line.startsWith('```')) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
+  const lines = source.split('\n');
+  const fenced = fencedLines(lines);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    if (fenced[i]) continue;
     const m = HEADING_RE.exec(line);
     if (!m) continue;
     const rawLevel = (m[1] ?? '').length;
@@ -319,14 +343,10 @@ export function renumber(
   // title — that role belongs to the front-matter `title:`). The editor's
   // "renumber by example" keeps the auto title-detection default.
   const shift = shiftOverride ?? (isFirstH1ATitle(source) ? 1 : 0);
-  let inFence = false;
+  const fenced = fencedLines(lines);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
-    if (line.startsWith('```')) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
+    if (fenced[i]) continue;
     const m = HEADING_RE.exec(line);
     if (!m) continue;
     const rawLevel = (m[1] ?? '').length;

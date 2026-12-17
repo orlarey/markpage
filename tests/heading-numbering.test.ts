@@ -79,6 +79,25 @@ describe('render-time heading numbering', () => {
     );
   });
 
+  it('leaves tilde-fenced code blocks untouched, and does not count their lines', () => {
+    const src = '# Intro\n~~~~markdown\n# Rules\n## Who I am\n~~~~\n# Next';
+    expect(numberForRender(src, true, 2)).toBe(
+      '# 1 Intro\n~~~~markdown\n# Rules\n## Who I am\n~~~~\n# 2 Next',
+    );
+  });
+
+  it('keeps a four-backtick fence open across an inner three-backtick line', () => {
+    const src = '# Intro\n````markdown\n```\n# sample\n```\n````\n# Next';
+    expect(numberForRender(src, true, 1)).toBe(
+      '# 1 Intro\n````markdown\n```\n# sample\n```\n````\n# 2 Next',
+    );
+  });
+
+  it('accepts a fence indented by up to three spaces', () => {
+    const src = '# Intro\n   ```\n# code\n   ```\n# Next';
+    expect(numberForRender(src, true, 1)).toBe('# 1 Intro\n   ```\n# code\n   ```\n# 2 Next');
+  });
+
   it('builds a hierarchical DocStyle down to depth, none beyond', () => {
     const ds = renderNumberingDocStyle(true, 2);
     expect(ds.levels[0]).toEqual({ kind: 'hierarchical', trailingDot: false });
