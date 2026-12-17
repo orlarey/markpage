@@ -15,7 +15,11 @@
 
 import '@fontsource/roboto-condensed/400.css';
 import '@fontsource/roboto-condensed/500.css';
+import '@fontsource/roboto-condensed/400-italic.css';
+import '@fontsource/roboto-condensed/500-italic.css';
 import '@fontsource/roboto-mono/400.css';
+import '@fontsource/roboto-mono/500.css';
+import '@fontsource/roboto-mono/400-italic.css';
 import '../assets/fonts/et-book/et-book.css';
 import { fontFamilyStack, getFontCatalog, loadGoogleFont } from '../font-loader';
 import { ts, type StyleStringKey } from '../i18n/style-strings';

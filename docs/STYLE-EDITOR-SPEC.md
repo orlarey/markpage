@@ -818,7 +818,7 @@ et `fonts.gstatic.com`, pour les polices du catalogue.
 **La fidélité du portage** : chaque facette et chaque vue du Schéma, comparées
 pixel à pixel à l'ancienne page, ne diffèrent que là où c'était voulu (le filet
 de la citation dans le Schéma, les réglages nouveaux de Blocs, les formules
-sans MathJax) et par les italiques (voir les points ouverts).
+sans MathJax) et par les italiques (voir ci-dessous).
 
 **Un défaut trouvé en chemin.** Le nombre de caractères par ligne, sous
 l'instrument Pages, était faux : le nom de police passé au canevas n'était pas
@@ -826,14 +826,18 @@ entre guillemets (`11px Source Serif 4`), déclaration invalide que le navigateu
 ignore ; la mesure se faisait dans la police par défaut de 10 px. Le Rapport A4
 annonçait 108 caractères par ligne ; c'est 66.
 
+**Les italiques des polices du catalogue**, corrigées après la phase 3.
+`loadGoogleFont` ne demandait que les graisses droites (`:wght@400;600;700`) :
+le navigateur penchait le romain, dans la page Style comme dans les documents
+rendus par markpage (le PDF de *Note A4* n'embarquait que `SourceSerif4-Regular`).
+Le chargeur demande désormais l'axe `ital,wght` (`0,400;…;1,400;…`) pour chaque
+famille du catalogue qui a des italiques, c'est-à-dire toutes sauf Fira Code
+(marquée `italic: false` : Google répond, mais sans face italique) ; l'aperçu
+paginé attend aussi la face `italic 400` avant de composer. Le PDF de *Note A4*
+embarque maintenant `SourceSerif4-Italic` et `IBMPlexMono-Italic`.
+
 ### Points ouverts
 
-- **Les italiques des polices du catalogue** : `loadGoogleFont` ne demande que
-  les graisses droites (`:wght@400;600;700`). Les italiques sont donc simulées
-  par le navigateur, dans la page Style comme dans les documents que markpage
-  rend. L'ancienne page demandait les vraies italiques de Source Serif 4. À
-  corriger dans le chargeur, police par police : Google refuse la requête pour une
-  famille sans italique.
 - **Le dessin schématique de la maquette** : gardé comme vue *Schéma* (phase 2).
   Le supprimer quand les instruments suffiront à régler ce qu'il montre.
 - **Le premier affichage** (environ 2 s) charge `demo.html` et ses modules dans

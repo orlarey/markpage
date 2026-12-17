@@ -19,6 +19,9 @@ export interface FontEntry {
   family: 'sans' | 'serif' | 'mono';
   weights: number[];
   bundled?: boolean;
+  // false: the family has no italic faces on Google Fonts (Fira Code), so
+  // the loader asks only for the upright ones. Absent: it has them.
+  italic?: boolean;
   // User-added via the "Polices personnalisées" section, not part of
   // the curated catalogue. Drives the trash-can affordance in the UI.
   custom?: boolean;
@@ -117,12 +120,20 @@ const inflight = new Map<string, Promise<void>>();
 /**
  * Purpose: Build the Google Fonts CSS2 URL for one catalogue entry.
  * How: URL-encodes the name and the sorted weight list, with `display=swap`.
+ *   With italics (every catalogue family but those marked `italic: false`),
+ *   the `ital,wght` axis asks for each weight upright (0,w) and italic (1,w):
+ *   without it the browser slants the upright face (a faux italic, narrower
+ *   and of other shapes than the real one, hence other line breaks).
  */
-function googleCssUrl(entry: FontEntry): string {
+export function googleCssUrl(entry: FontEntry): string {
   const familyParam = entry.name.replaceAll(/\s+/g, '+');
-  // The `:wght@…` syntax is what Google Fonts exposes via css2.
-  const weights = entry.weights.slice().sort((a, b) => a - b).join(';');
-  return `https://fonts.googleapis.com/css2?family=${familyParam}:wght@${weights}&display=swap`;
+  const sorted = entry.weights.slice().sort((a, b) => a - b);
+  if (entry.italic === false) {
+    return `https://fonts.googleapis.com/css2?family=${familyParam}:wght@${sorted.join(';')}&display=swap`;
+  }
+  // Tuples sorted by axis (ital first), as css2 requires.
+  const tuples = [...sorted.map((w) => `0,${w}`), ...sorted.map((w) => `1,${w}`)].join(';');
+  return `https://fonts.googleapis.com/css2?family=${familyParam}:ital,wght@${tuples}&display=swap`;
 }
 
 /**
@@ -170,6 +181,7 @@ export async function loadGoogleFont(name: string): Promise<void> {
     const weight = entry.weights[0];
     try {
       await document.fonts.load(`${weight} 16px "${entry.name}"`);
+      if (entry.italic !== false) await document.fonts.load(`italic ${weight} 16px "${entry.name}"`);
     } catch {
       // FontFaceSet rejects on parse errors but never on missing
       // glyphs — we ignore so a typo'd family name doesn't keep us

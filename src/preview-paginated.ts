@@ -95,7 +95,9 @@ async function ensureSettingsFontsLoaded(settings: PdfSettings): Promise<void> {
   const families = settingsFontFamilies(settings);
   await Promise.all(
     families.flatMap((f) =>
-      ['400', '500'].map((w) =>
+      // `italic 400`: the italic face too (emphasis, captions), so the first
+      // layout does not measure a faux italic it would then re-flow away from.
+      ['400', '500', 'italic 400'].map((w) =>
         document.fonts.load(`${w} 16px ${quoteFontFamily(f)}`).catch(() => []),
       ),
     ),

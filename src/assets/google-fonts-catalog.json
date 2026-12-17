@@ -136,7 +136,8 @@
     "weights": [
       400,
       500
-    ]
+    ],
+    "italic": false
   },
   {
     "name": "Source Code Pro",
