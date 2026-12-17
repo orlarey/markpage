@@ -44,6 +44,15 @@
   .vtabs button { font:inherit; font-size:.7rem; border:0; background:#fff; color:var(--sub); padding:.26rem .55rem; cursor:pointer; border-right:1px solid var(--line); }
   .vtabs button:last-child { border-right:0; }
   .vtabs button.on { background:var(--accent); color:#fff; }
+  /* Rendered preview (phase 2): markpage's own render in an iframe; the
+     schematic drawing (Schéma) stays as the instant view. */
+  .pbar.pbar2 { justify-content:flex-start; flex-wrap:wrap; padding-top:.4rem; padding-bottom:.4rem; }
+  #psource { flex:0 1 12rem; min-width:0; font:inherit; font-size:.7rem; border:1px solid var(--line); border-radius:7px; padding:.2rem .3rem; background:#fff; color:var(--ink); }
+  #pstatus { margin-left:auto; }
+  #pstatus.err { color:#b42318; }
+  #prender { flex:1; width:100%; border:0; min-height:0; background:#e9eaee; }
+  #preview.mode-render #parea, #preview.mode-render .pbar-schema { display:none; }
+  #preview.mode-schema #prender, #preview.mode-schema #psource, #preview.mode-schema #pstatus { display:none; }
   .parea { flex:1; overflow:auto; display:flex; align-items:center; justify-content:center; gap:8px; padding:1.2rem; }
   .apage { box-shadow:0 3px 16px rgba(0,0,0,.20); overflow:hidden; flex:none; }
   #tip { position:fixed; display:none; z-index:20; pointer-events:none; background:#1a1f2b; color:#fff; font-size:.72rem; padding:2px 7px; border-radius:5px; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -174,9 +183,20 @@
     </div>
   </div>
   <div id="pvr" role="separator" aria-orientation="vertical" title="Redimensionner l’aperçu"></div>
-  <div id="preview">
-    <div class="pbar">
-      <span class="plabel">Aperçu — page à l’échelle</span>
+  <div id="preview" class="mode-render">
+    <div class="pbar pbar2">
+      <div class="vtabs" id="pmode" role="tablist" aria-label="Aperçu">
+        <button data-mode="render" class="on" title="Le rendu de markpage, recalculé après chaque pause dans les réglages">Rendu</button>
+        <button data-mode="schema" title="Un dessin instantané d’une page">Schéma</button>
+      </div>
+      <select id="psource" aria-label="Document de l’aperçu">
+        <option value="sample">Document témoin</option>
+        <option value="doc" disabled>Mon document</option>
+      </select>
+      <span class="plabel" id="pstatus" aria-live="polite"></span>
+    </div>
+    <div class="pbar pbar-schema">
+      <span class="plabel plabel-schema">Schéma — page à l’échelle</span>
       <div class="vtabs" id="vtabs">
         <button data-v="cover">Couverture</button>
         <button data-v="recto" class="on">Recto</button>
@@ -185,6 +205,7 @@
       </div>
     </div>
     <div class="parea" id="parea"></div>
+    <iframe id="prender" title="Aperçu rendu par markpage"></iframe>
   </div>
 </div>
 <div id="tip"></div>
@@ -493,6 +514,8 @@ function refreshMath(){
   },120);
 }
 function renderArtefact(){
+  // Every change of the state ends here: tell the rendered preview (style-page-preview.ts).
+  window.dispatchEvent(new Event('markpage-style-change'));
   const area=document.getElementById('parea'); if(!area) return;
   const pg=pageMm(), g=S.geo, n=S.view==='spread'?2:1;
   const gap=n>1?8:0;   // .parea flex gap between the two pages
@@ -1138,6 +1161,8 @@ function exportSource(){
   download(`${slug(S.meta.name)}.mpstyle-src.json`, { 'markpage-style-src':1, meta:{...S.meta}, state:S });
 }
 function applySourceState(st){ Object.assign(S, st);   // S holds only data — safe to rehydrate
+  // the facet comes with the state: its tab must follow
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.facet===S.facet));
   syncMeta(); renderPanel(); renderInstrument(); renderArtefact(); }
 function importSource(file){
   const r=new FileReader();
@@ -1176,7 +1201,7 @@ syncMeta();
 renderPanel(); renderInstrument(); renderArtefact();
 // The page's API for src/style-page.ts (the library bridge, a module) and for
 // scripts/build-builtin-styles.mjs (which drives compileStyle headless).
-window.markpageStyleEditor = { S, compileStyle, applySourceState, canon1_9, slug };
+window.markpageStyleEditor = { S, compileStyle, applySourceState, canon1_9, slug, renderArtefact };
 </script>
 <script type="module" src="/src/style-page.ts"></script>
 </body>

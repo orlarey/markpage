@@ -3889,6 +3889,23 @@ async function bootstrap(): Promise<void> {
       globalThis.location.origin,
     );
   });
+  // The Style page's preview of « Mon document »: the current text, its images
+  // resolved to this origin's blob URLs (cached, never revoked), so the page
+  // renders it as this tab does.
+  globalThis.addEventListener('message', (e: MessageEvent) => {
+    if (e.origin !== globalThis.location.origin) return;
+    const d = e.data as { type?: unknown; id?: unknown } | null;
+    if (!d || d.type !== 'markpage:get-document') return;
+    const source = e.source as Window | null;
+    void expandRefsToBlobUrls(editor.getValue(), makeFolderImageResolver(currentDoc))
+      .catch(() => editor.getValue())
+      .then((md) => {
+        source?.postMessage(
+          { type: 'markpage:document', id: d.id, md, name: currentDoc.name ?? '' },
+          globalThis.location.origin,
+        );
+      });
+  });
   // `?apply-style=<key>` — sent here by a Style page that has no editor tab.
   const applyParam = new URL(window.location.href).searchParams.get('apply-style');
   if (applyParam) {

@@ -9,7 +9,8 @@
  *       compiled style WITH its source (so it can be reopened);
  *     - « Essayer sur mon document »: save, then ask the markpage tab that
  *       opened this page to apply the style (postMessage, same origin) — or,
- *       without one, open markpage with `?apply-style=<key>`.
+ *       without one, open markpage with `?apply-style=<key>`;
+ *     - the rendered preview (style-page-preview.ts, phase 2).
  * How: Same origin as the app, hence the same localStorage library: the app
  *   hears the save through the `storage` event. The editor's state and
  *   functions come from `window.markpageStyleEditor` (set by style.html).
@@ -30,6 +31,7 @@ import {
   type NamedStyle,
 } from './style-library';
 import { validateStyle } from './style-validate';
+import { startStylePreview } from './style-page-preview';
 
 /** What style.html exposes (its classic script's state and functions). */
 interface EditorApi {
@@ -38,6 +40,7 @@ interface EditorApi {
   applySourceState(state: unknown): void;
   canon1_9(): unknown;
   slug(name: string): string;
+  renderArtefact(): void;
 }
 interface EditorState {
   meta: { name: string; author: string; version: string; date: string };
@@ -236,6 +239,7 @@ async function tryOnDocument(): Promise<void> {
 
 if (ed) {
   loadFromUrl();
+  startStylePreview(ed, fr);
   document.getElementById('saveLib')?.addEventListener('click', () => void saveToLibrary());
   document.getElementById('tryDoc')?.addEventListener('click', () => void tryOnDocument());
 } else {

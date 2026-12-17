@@ -86,3 +86,60 @@ test('importing a style file with an invalid value is refused, with its path', a
   await chooser.setFiles({ name: 'piege.mpstyle.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await expect.poll(() => messages.join(' ')).toContain('style.pageBackground');
 });
+
+/**
+ * Phase 2: the preview panel shows markpage's own render of the sample
+ * document under the style being edited (demo.html?id=style-preview), redone
+ * after a pause in the settings; « Mon document » renders the opener's text.
+ */
+test('the Style page previews the sample document rendered by markpage', async ({ page }) => {
+  await page.goto('/style.html?from=rapport-a4');
+  const status = page.locator('#pstatus');
+  await expect(status).toHaveText('7 pages', { timeout: 60_000 });
+  const frame = page.frameLocator('#prender');
+  await expect(frame.locator('.pagedjs_page')).toHaveCount(7);
+  await expect(frame.locator('.pagedjs_page').first()).toContainText('La page et son style');
+  // The styles set in ET Book are laid out in ET Book (as by the app and the
+  // CLI), not in a wider fallback that would move the page breaks.
+  const etBook = await page.frames().find((f) => f.url().includes('demo.html'))!.evaluate(() =>
+    [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'ET Book' && f.status === 'loaded'),
+  );
+  expect(etBook).toBe(true);
+
+  // A change of the state: rendered again, the cover in the new colour.
+  const cover = frame.locator('.pagedjs_page').first();
+  const before = await cover.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await page.evaluate(() => {
+    (window as unknown as { markpageStyleEditor: { applySourceState(s: unknown): void } })
+      .markpageStyleEditor.applySourceState({ hue1: 20 });
+  });
+  await expect
+    .poll(() => frame.locator('.pagedjs_page').first().evaluate((e) => getComputedStyle(e).backgroundColor), {
+      timeout: 30_000,
+    })
+    .not.toBe(before);
+  await expect(status).toHaveText('7 pages');
+
+  // The schematic drawing is still there, one click away.
+  await page.locator('#pmode button[data-mode="schema"]').click();
+  await expect(page.locator('#parea')).toBeVisible();
+  await expect(page.locator('#prender')).toBeHidden();
+});
+
+test('the Style page previews the document of the editor that opened it', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.locator('.cm-content')).toBeVisible();
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('---\ntitle: Mon essai de style\n---\n\n# Premier chapitre\n\nUn paragraphe.\n');
+  await page.getByRole('button', { name: /^Style/ }).click();
+  const [stylePage] = await Promise.all([
+    context.waitForEvent('page'),
+    page.locator('#document-style-menu').getByText('Nouveau style…').click(),
+  ]);
+  await expect(stylePage.locator('#pstatus')).toContainText('page', { timeout: 60_000 });
+  await stylePage.locator('#psource').selectOption('doc');
+  const frame = stylePage.frameLocator('#prender');
+  await expect(frame.locator('.pagedjs_page').first()).toContainText('Mon essai de style', { timeout: 30_000 });
+  await expect(frame.locator('#preview-pane')).not.toContainText('La page et son style');
+});

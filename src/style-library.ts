@@ -197,14 +197,37 @@ export function resolveDocumentSettings(
 ): { settings: PdfSettings; unknownStyle?: string } {
   const name = (meta['document-style'] ?? '').trim();
   const named = name ? applyNamedStyle(name, base) : null;
-  let settings = named?.found
+  const settings = named?.found
     ? named.settings
     : applyNamedStyle(DEFAULT_STYLE_KEY, base).settings;
-  settings = applyLanguageOverride(settings, meta.language);
+  const done = applyDocumentMeta(settings, meta);
+  return named && !named.found ? { settings: done, unknownStyle: name } : { settings: done };
+}
+
+/** The per-document overrides that follow the style: language, author. */
+function applyDocumentMeta(
+  settings: PdfSettings,
+  meta: Pick<Frontmatter, 'language' | 'author'>,
+): PdfSettings {
+  let out = applyLanguageOverride(settings, meta.language);
   if (meta.author !== undefined) {
-    settings = { ...settings, author: { ...settings.author, text: meta.author } };
+    out = { ...out, author: { ...out.author, text: meta.author } };
   }
-  return named && !named.found ? { settings, unknownStyle: name } : { settings };
+  return out;
+}
+
+/**
+ * Purpose: The settings a document is rendered with under a GIVEN style (one
+ *   not in the library: the Style page's preview of the style being edited).
+ * How: As resolveDocumentSettings, the style taking the place of the one the
+ *   document names; the caller has validated it (validateStyle).
+ */
+export function resolveSettingsWithStyle(
+  meta: Pick<Frontmatter, 'language' | 'author'>,
+  style: FundamentalStyle,
+  base: PdfSettings = DEFAULT_SETTINGS,
+): PdfSettings {
+  return applyDocumentMeta(applyFundamentalStyle(base, style), meta);
 }
 
 // ── Style file interchange (import / export a single named style) ──────────

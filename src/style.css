@@ -1699,3 +1699,14 @@ body.demo-frame-body #preview-pane {
 .mp-token-refused {
   color: var(--danger, #b42318);
 }
+
+/* The Style page's rendered preview (style-preview-frame.ts): natural size,
+   the pages fitted to the frame's width by --mp-fit-zoom; a grey ground so
+   the page edges show. */
+body.demo-frame-body.style-preview-body {
+  zoom: 1;
+  background: #e9eaee;
+}
+body.style-preview-body #preview-pane {
+  padding: 12px;
+}

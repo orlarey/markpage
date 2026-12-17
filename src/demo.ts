@@ -14,9 +14,11 @@
 //   ?style=<style-key>   (optional; renders under that library style, as a
 //                         `document-style:` key would — used by the
 //                         "compare styles" showcase segment)
+//   ?id=style-preview    the Style page's preview: style and text arrive by
+//                         postMessage (see style-preview-frame.ts)
 //
 // The runtime is intentionally tiny: no toolbar, no editor, no
-// storage. We just paginate the snippet through the same paged.js
+// storage. We just paginate the snippet through the same Vivliostyle
 // pipeline as the main app's preview, so the iframe is a faithful
 // render of what the PDF would look like.
 
@@ -28,8 +30,14 @@ import '@fontsource/roboto-condensed/500.css';
 import '@fontsource/roboto-condensed/400-italic.css';
 import '@fontsource/roboto-condensed/500-italic.css';
 import '@fontsource/roboto-mono/400.css';
+import '@fontsource/roboto-mono/500.css';
+import '@fontsource/roboto-mono/400-italic.css';
 import '@fontsource/roboto/400.css';
 import '@fontsource/roboto/500.css';
+// ET Book (vendored @font-face, not on Google): without it the styles set in
+// ET Book (Lettre, Article, Rapport, Livre) render in a fallback face, wider,
+// and break their lines and pages elsewhere than the app and the CLI.
+import './assets/fonts/et-book/et-book.css';
 
 import 'highlight.js/styles/atom-one-light.css';
 import '@orlarey/blocks/styles.css';
@@ -51,6 +59,7 @@ import {
   PLAYGROUND_ENTRY,
 } from './showcase-data';
 import type { ShowcaseEntry } from './showcase-types';
+import { runStylePreviewFrame } from './style-preview-frame';
 
 /**
  * Purpose: Entry — resolve params, build preview DOM, paginate into `#preview-pane`.
@@ -69,6 +78,13 @@ async function run(): Promise<void> {
   initLocale();
 
   document.body.classList.add('demo-frame-body');
+
+  // The Style page's rendered preview: the text and the style come by
+  // postMessage (style-preview-frame.ts).
+  if (id === 'style-preview') {
+    runStylePreviewFrame();
+    return;
+  }
 
   // Hero iframe gets a curated rich snippet so the hero looks
   // populated above the fold (cf. showcase.ts). `playground` keeps

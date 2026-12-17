@@ -1,7 +1,7 @@
 ---
 title: Spécification — l'éditeur de style (couleur × format × polices × appareil)
 author: Yann Orlarey
-version: 0.6 (brouillon)
+version: 0.7 (brouillon)
 date: 2026-12-17
 ---
 
@@ -44,6 +44,10 @@ date: 2026-12-17
 > plan : le script de l'éditeur reste classique jusqu'à la phase 3 ; la demande
 > d'application va à l'onglet qui a ouvert la page Style (`window.opener`), et non
 > à tous les onglets ; voir *Sur markpage.org*, *Phase 1 : ce qui est livré*.
+>
+> **v0.7** (décembre 2026) consigne la **phase 2 livrée** : l'aperçu de la page
+> Style est le rendu de markpage, et son critère est vérifié ; voir *Phase 2 : ce
+> qui est livré*.
 
 **Objet :** remplacer le système de réglages actuel — jugé **trop complexe**, sa
 double vue *Essentiel / Avancé* ne fonctionnant pas en termes d'UX — par un
@@ -624,8 +628,9 @@ dessin de la maquette :
   les éléments du roster : couverture, titres h1 à h4, corps, notes, code,
   formules, tableau, encadré, citation, schéma, légende, plus assez de pages pour
   montrer le recto, le verso, un saut de chapitre et l'appareil courant ;
-- au choix, le **document courant** de l'éditeur de texte, transmis à l'ouverture
-  de la page ; sans éditeur de texte ouvert, le témoin seul.
+- au choix, le **document courant** de l'éditeur de texte qui a ouvert la page,
+  demandé à cet onglet à chaque rendu (message `markpage:get-document`), ses
+  images résolues ; sans éditeur de texte ouvert, le témoin seul.
 
 Le rendu emploie la page `demo.html`, qui rend déjà un document dans une
 `iframe` pour la vitrine, par la même fonction que l'application (`paginate`,
@@ -633,8 +638,8 @@ donc Vivliostyle) et avec les mêmes polices. Elle accepte aujourd'hui une clé 
 plus, par `postMessage`, un style compilé et un texte Markdown. Ce que la page
 Style montre est donc ce que l'éditeur de texte et la CLI produiront.
 
-Un rendu complet prend du temps (à mesurer ; l'objectif est moins d'une seconde
-pour le témoin). Les **instruments** gardent leur retour immédiat, puisqu'ils
+Un rendu complet prend du temps : l'objectif est moins d'une seconde pour le
+témoin (mesures dans *Phase 2 : ce qui est livré*). Les **instruments** gardent leur retour immédiat, puisqu'ils
 sont schématiques ; l'**aperçu** se recalcule après une pause de 300 ms dans les
 réglages, et le dernier rendu reste affiché pendant le calcul du suivant.
 
@@ -735,6 +740,48 @@ diffèrent par la couleur des liens et le filet des citations : `build:styles`
 corrige ces deux valeurs après la compilation (`quoteBar`, `linkColor`), et la
 source de l'éditeur ne sait pas encore les exprimer.
 
+### Phase 2 : ce qui est livré
+
+Le panneau de droite a deux vues : **Rendu**, par défaut, le document rendu par
+markpage, et **Schéma**, le dessin instantané de la maquette, gardé pour les
+réglages fins.
+
+```tsv
+Élément	Réalisation
+Le cadre	demo.html?id=style-preview (src/style-preview-frame.ts) : reçoit { style, md } par postMessage, valide le style, le rend par buildDocumentDom puis paginate ; un rendu à la fois, la dernière demande remplace celles qui attendent ; les nouvelles pages se composent hors de vue, à la taille réelle, puis remplacent les anciennes
+La page Style	src/style-page-preview.ts : un rendu 300 ms après le dernier changement de l'état (l'événement markpage-style-change, émis par renderArtefact) ; rien n'est envoyé si le style compilé et le texte n'ont pas changé ; l'état du rendu (Rendu…, 7 pages, ou l'erreur) dans la barre
+Le témoin	src/assets/style-sample/temoin-fr.md et temoin-en.md : couverture, trois chapitres, titres h1 à h4, notes, code, formule, tableau, encadré, citation, schéma, listes ; 7 pages en Rapport A4
+Mon document	l'option n'est offerte qu'avec un onglet de markpage pour origine ; son texte est redemandé à chaque rendu et quand la page Style reprend le focus
+Les réglages	resolveSettingsWithStyle (style-library.ts) : un style hors de la bibliothèque, puis la langue et l'auteur du document, comme resolveDocumentSettings
+Les tests	e2e/style-page.spec.ts : le témoin rendu (7 pages, ET Book chargée), un nouveau rendu après un changement, la vue Schéma, le document de l'onglet d'origine
+```
+
+**Le critère est vérifié** par `scripts/check-style-preview.mjs` : pour six styles
+intégrés (Note, Lettre, Article, Rapport en A4, Livre en Letter, Présentation),
+dans les deux langues et aux densités 1 et 2, l'aperçu et le PDF de la CLI ont
+le même nombre de pages, et chaque page les mêmes mots, aux césures près que
+`pdftotext` coupe : 24 cas sur 24.
+
+**Un défaut trouvé en chemin.** `demo.html` ne chargeait pas ET Book (la police
+embarquée de Lettre, Article, Rapport et Livre) : il composait ces styles dans
+une police de repli, plus large, et Livre Letter tenait 12 pages au lieu de 10.
+Le défaut touchait aussi la comparaison des styles de la vitrine ; `demo.ts`
+importe désormais ET Book comme l'application et la CLI.
+
+**Les temps**, sur le site construit (`vite preview`), Chromium sans affichage :
+
+```tsv
+Style	Pages du témoin	Premier affichage (ms)	Rendus suivants (ms)
+Note A4	6	2 089	396 à 593
+Rapport A4	8	2 076	472 à 517
+Livre Letter	12	1 988	517 à 536
+Présentation 16:9	14	1 918	489 à 558
+```
+
+Les rendus suivants sont mesurés entre l'envoi du style et l'affichage des pages,
+après un changement de la taille du corps, d'où plus de pages qu'au départ ; il
+faut y ajouter la pause de 300 ms.
+
 ### Points ouverts
 
 - **Les retouches de build:styles** : faire entrer `quoteBar` et `linkColor` dans
@@ -742,8 +789,10 @@ source de l'éditeur ne sait pas encore les exprimer.
   condition du critère de la phase 3 (builtin-styles.json redonné octet pour
   octet sans navigateur).
 
-- **Le dessin schématique de la maquette** : le supprimer avec l'aperçu réel, ou
-  le garder comme vignette instantanée pendant que le rendu se calcule.
+- **Le dessin schématique de la maquette** : gardé comme vue *Schéma* (phase 2).
+  Le supprimer quand les instruments suffiront à régler ce qu'il montre.
+- **Le premier affichage** (environ 2 s) charge `demo.html` et ses modules dans
+  le cadre ; il pourrait commencer pendant le chargement de la page Style.
 - **L'extension VS Code** : une commande qui ouvre `markpage.org/style` ? Elle ne
   partagerait pas la bibliothèque, qui est celle du navigateur ; les magasins
   (phase 4) règlent ce partage.
