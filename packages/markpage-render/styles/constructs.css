@@ -343,6 +343,7 @@
   padding: 0.6em 0.9em;
   margin: 0.6em 0;
   border-radius: 0 4px 4px 0;
+  overflow-x: auto; /* a long source line scrolls, the error block holds no svg */
 }
 
 .mermaid-error-msg {
@@ -359,17 +360,30 @@
   font-size: 0.9em;
 }
 
+/* No `overflow` here: `overflow-x: auto` made the block a scroll container,
+   which also clips vertically (overflow-y computes to auto), and the formula's
+   svg is already held to the column by `max-width: 100%`. */
 .math-block {
   display: flex;
   justify-content: center;
   margin: 0.8em auto;
-  overflow-x: auto;
 }
 
 .math-block svg,
 .math-block mjx-container {
   max-width: 100%;
   height: auto;
+}
+
+/* MathJax's viewBox stops exactly at the ink, and Chromium rounds both the
+   drawing origin and the svg's clip edge to the CSS pixel: depending on the
+   formula's vertical position, up to ~1px of the descenders was cut off, on
+   screen and in the PDF. MathJax lifts that clip with its own rule
+   (`mjx-container[jax="SVG"] > svg { overflow: visible }`), which no longer
+   applies once extractSvg (math.ts) takes the svg out of its container. */
+.math-block svg,
+.math-inline svg {
+  overflow: visible;
 }
 
 .math-block.math-error {
